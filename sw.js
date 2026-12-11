@@ -1,5 +1,5 @@
 // Service worker: aplikasi tetap bisa dibuka tanpa sinyal
-var CACHE = 'kamera-waytuba-v3';
+var CACHE = 'kamera-waytuba-v4';
 var FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
@@ -13,7 +13,8 @@ self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;   // kiriman ke Google tidak disentuh
   // jaringan dulu (supaya dapat versi terbaru), kalau tidak ada sinyal pakai simpanan
-  e.respondWith(fetch(e.request).then(function (r) {
+  // cache: 'no-cache' = selalu tanya versi terbaru ke GitHub (bukan memakai simpanan browser 10 menit)
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(function (r) {
     var salin = r.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, salin); });
     return r;

@@ -177,7 +177,7 @@
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v3 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v4 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -580,7 +580,7 @@ $('btnTes').onclick = function () {
 if (!SET.kode) setTimeout(function () { $('btnSetelan').click(); toast('Isi kode akses dulu (sekali saja)', 3000); }, 400);
 
 // ======================= MODE APLIKASI (offline) =======================
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 </script>
 </body>
