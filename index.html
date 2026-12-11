@@ -19,6 +19,10 @@
   #bidang { position:relative; flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; }
   #bingkai { position:relative; width:100%; aspect-ratio:4/3; max-height:100%; background:#111; }
   #video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  /* bidang bantu yang selalu "landscape" dari sudut pandang pemegang HP */
+  #virtual { position:absolute; left:0; top:0; width:100%; height:100%; transform-origin:center center; pointer-events:none; }
+  #bingkai.samping { aspect-ratio:3/4; width:auto; height:100%; max-width:100%; }
+  #miringOk { position:absolute; top:8px; right:8px; background:rgba(21,128,61,.9); color:#fff; font-size:12px; font-weight:700; padding:4px 8px; border-radius:8px; }
   #stempelLive { position:absolute; left:1.5%; bottom:2%; background:rgba(255,255,255,.92); font-size:11px; border:1px solid rgba(0,0,0,.35); }
   #stempelLive div { display:flex; border-top:1px solid rgba(0,0,0,.25); }
   #stempelLive div:first-child { border-top:0; }
@@ -84,10 +88,12 @@
   <div id="bidang">
     <div id="bingkai">
       <video id="video" playsinline muted autoplay></video>
-      <div id="stempelLive"></div>
       <div id="kilat"></div>
-      <div id="putar">&#8635; Putar HP (miring / landscape)<br>sesuai standar foto album</div>
-      <div id="miringOk" class="sembunyi" style="position:absolute;top:8px;right:8px;background:rgba(21,128,61,.9);color:#fff;font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px">HP miring &#10003;</div>
+      <div id="virtual">
+        <div id="stempelLive"></div>
+        <div id="miringOk" class="sembunyi">HP miring &#10003;</div>
+        <div id="putar">&#8635; Putar HP (miring / landscape)<br>sesuai standar foto album</div>
+      </div>
     </div>
   </div>
   <div id="panel">
@@ -171,7 +177,7 @@
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v2 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v3 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -297,6 +303,20 @@ function cekArah() {
   $('putar').classList.toggle('tampil', a === 'tegak');
   $('btnJepret').disabled = (a === 'tegak') && !kameraGagal;
   $('miringOk').classList.toggle('sembunyi', !(a === 'kiri' || a === 'kanan'));
+  aturVirtual(a);
+}
+// HP miring tapi layar tegak: kotak kamera dibuat tegak (3:4) supaya gambar kamera utuh,
+// dan stempel diputar agar terbaca tegak oleh pemegang HP - sama persis dengan hasil foto.
+function aturVirtual(a) {
+  var bk = $('bingkai'), vt = $('virtual'), samping = (a === 'kiri' || a === 'kanan');
+  bk.classList.toggle('samping', samping);
+  if (!samping) { vt.style.width = '100%'; vt.style.height = '100%'; vt.style.left = '0'; vt.style.top = '0'; vt.style.transform = 'none'; return; }
+  var W = bk.clientWidth, H = bk.clientHeight;
+  vt.style.width = H + 'px'; vt.style.height = W + 'px';
+  vt.style.left = ((W - H) / 2) + 'px'; vt.style.top = ((H - W) / 2) + 'px';
+  var sudutLayar = (a === 'kiri') ? 90 : -90;
+  if (SET.balik) sudutLayar = -sudutLayar;
+  vt.style.transform = 'rotate(' + sudutLayar + 'deg)';
 }
 window.addEventListener('resize', cekArah);
 document.addEventListener('visibilitychange', function () {
