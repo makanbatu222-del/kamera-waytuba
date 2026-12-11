@@ -87,6 +87,7 @@
       <div id="stempelLive"></div>
       <div id="kilat"></div>
       <div id="putar">&#8635; Putar HP (miring / landscape)<br>sesuai standar foto album</div>
+      <div id="miringOk" class="sembunyi" style="position:absolute;top:8px;right:8px;background:rgba(21,128,61,.9);color:#fff;font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px">HP miring &#10003;</div>
     </div>
   </div>
   <div id="panel">
@@ -167,9 +168,10 @@
       <label class="cek"><input type="checkbox" id="sGaleri" checked> Simpan setiap foto ke galeri HP (folder Download)</label>
       <label class="cek"><input type="checkbox" id="sOtomatis" checked> Kirim otomatis ke Drive saat ada sinyal</label>
       <label class="cek"><input type="checkbox" id="sMaju"> STA maju 25 m otomatis setelah jepret (item biasa)</label>
+      <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v1 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v2 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -276,24 +278,47 @@ function nyalakanKamera() {
     .then(function (s) { stream = s; $('video').srcObject = s; })
     .catch(function () { kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
 }
-function cekArah() {
-  var tegak = window.innerHeight > window.innerWidth;
-  $('putar').classList.toggle('tampil', tegak);
-  $('btnJepret').disabled = tegak;
+// Arah HP dibaca dari sensor gravitasi, jadi tetap benar walau "putar otomatis" di HP dimatikan.
+var gx = null, gy = null;
+window.addEventListener('devicemotion', function (e) {
+  var g = e.accelerationIncludingGravity; if (!g || g.x === null) return;
+  gx = g.x; gy = g.y;
+  if (!cekArah.t) cekArah.t = setTimeout(function () { cekArah.t = null; cekArah(); }, 250);
+});
+// 'layar' = layar ikut miring, 'kiri'/'kanan' = HP miring tapi layar tetap tegak, 'tegak' = HP tegak
+function arahFisik() {
+  if (window.innerWidth > window.innerHeight) return 'layar';
+  if (gx === null) return 'tegak';
+  if (Math.abs(gx) > Math.abs(gy) + 2) return gx > 0 ? 'kiri' : 'kanan';
+  return 'tegak';
 }
-window.addEventListener('resize', cekArah); cekArah();
+function cekArah() {
+  var a = arahFisik();
+  $('putar').classList.toggle('tampil', a === 'tegak');
+  $('btnJepret').disabled = (a === 'tegak') && !kameraGagal;
+  $('miringOk').classList.toggle('sembunyi', !(a === 'kiri' || a === 'kanan'));
+}
+window.addEventListener('resize', cekArah);
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   else if (!document.hidden && $('lyrKamera').classList.contains('aktif')) nyalakanKamera();
 });
-nyalakanKamera();
+nyalakanKamera(); cekArah();
 
 $('btnJepret').onclick = function () {
   if (jenis() !== 'PENDUKUNG' && !staKeMeter(pilih.sta)) { toast('Pilih STA dulu'); return; }
   var v = $('video');
   if (stream && v.videoWidth) {
     kilat();
-    buatFoto(v, v.videoWidth, v.videoHeight);
+    var a = arahFisik(), sudut = a === 'kiri' ? -90 : a === 'kanan' ? 90 : 0;
+    if (SET.balik && sudut) sudut = -sudut;
+    if (sudut) {
+      var t = document.createElement('canvas'), W0 = v.videoWidth, H0 = v.videoHeight;
+      t.width = H0; t.height = W0;
+      var gt = t.getContext('2d');
+      gt.translate(H0 / 2, W0 / 2); gt.rotate(sudut * Math.PI / 180); gt.drawImage(v, -W0 / 2, -H0 / 2);
+      buatFoto(t, t.width, t.height);
+    } else buatFoto(v, v.videoWidth, v.videoHeight);
   } else {
     $('kameraCadangan').value = ''; $('kameraCadangan').click();
   }
@@ -521,11 +546,11 @@ $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
 $('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = pilih.sisi; tampil('lyrKurang'); gambarKurang(); };
 $('btnSetelan').onclick = function () {
   $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
-  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju;
+  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik;
   tampil('lyrSetelan');
 };
-['sGaleri', 'sOtomatis', 'sMaju'].forEach(function (id) {
-  $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; tulisSet(SET); };
+['sGaleri', 'sOtomatis', 'sMaju', 'sBalik'].forEach(function (id) {
+  $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; tulisSet(SET); };
 });
 $('btnTes').onclick = function () {
   SET.url = $('sUrl').value.trim(); SET.kode = $('sKode').value.trim(); tulisSet(SET);
