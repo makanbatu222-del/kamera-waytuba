@@ -204,7 +204,7 @@
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v10 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v11 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -806,8 +806,15 @@ function adaDi(folder, nama) {
   var mm = folder.match(/^(.*) (L|CL|R)$/), sisiF = mm ? mm[2] : '';
   var tgt = uraiNama(nama, sisiF);
   if (tgt.m === null) return '';
-  // folder per sisi + folder induk tanpa sisi (foto lama yang namanya memuat L/R)
-  var daftar = isiFolder(folder).concat(mm ? isiFolder(mm[1]) : []);
+  // semua folder Drive dengan no. MP yang sama: folder per sisi (kalau ada) dan folder item tanpa sisi
+  // (nama folder boleh sedikit beda, mis. "Penyiapan Badan Jalan" vs "Penyiapan Bdn Jalan")
+  var kode = folder.split(' ')[0], daftar = [];
+  if (STATUS && STATUS.folder) Object.keys(STATUS.folder).forEach(function (k) {
+    if (k.split(' ')[0] !== kode) return;
+    var ks = k.match(/ (L|CL|R)$/);
+    if (ks && mm && ks[1] !== mm[2]) return;
+    daftar = daftar.concat(isiFolder(k));
+  });
   if (daftar.some(function (e) { return cocok(e, tgt); })) return 'ada';
   var hp = CACHE_REC.some(function (r) {
     if (r.status === 'ok' || (r.folder !== folder)) return false;
