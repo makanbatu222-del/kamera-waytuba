@@ -193,11 +193,18 @@
       <label class="cek"><input type="checkbox" id="sGaleri" checked> Simpan setiap foto ke galeri HP (folder Download)</label>
       <label class="cek"><input type="checkbox" id="sOtomatis" checked> Kirim otomatis ke Drive saat ada sinyal</label>
       <label class="cek"><input type="checkbox" id="sMaju"> STA maju 25 m otomatis setelah jepret (item biasa)</label>
+      <label class="j">Mutu foto</label>
+      <select id="sMutu">
+        <option value="tinggi">Tinggi: foto asli kamera, 2048 px (disarankan)</option>
+        <option value="standar">Standar: foto asli kamera, 1600 px (lebih hemat)</option>
+        <option value="video">Cepat: ambil dari layar kamera (kalau HP lambat / error)</option>
+      </select>
+      <label class="cek"><input type="checkbox" id="sTajam" checked> Pertajam foto otomatis</label>
       <label class="cek"><input type="checkbox" id="sTinjau" checked> Tampilkan hasil foto dulu sebelum disimpan (bisa jepret ulang)</label>
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v7 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v10 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -239,6 +246,8 @@ function matikanKamera() { if (stream) { stream.getTracks().forEach(function (t)
 [].forEach.call(document.querySelectorAll('[data-kembali]'), function (b) { b.onclick = function () { tampil('lyrKamera'); }; });
 function staKeMeter(s) { var m = String(s).match(/^(\d{2})\+(\d{3})$/); return m ? +m[1] * 1000 + +m[2] : null; }
 function kodeItem(it) { return it[1].split(' ')[0]; }
+// segmen otomatis dari STA (batas = tengah celah antar segmen, sama dengan kolom Segmen di album Excel)
+function segmenDari(sta) { var m = staKeMeter(sta); if (m === null) return ''; return m <= 23265 ? 'Segmen 1' : m <= 23578 ? 'Segmen 2' : 'Segmen 3'; }
 
 // ======================= PILIHAN =======================
 var pilih = { item: SET.item || ITEMS[0][0], sta: SET.sta || STA[1], sisi: SET.sisi || 'L', kondisi: SET.kondisi || '0%', ket: SET.ket || PENDUKUNG_KET[0] };
@@ -248,7 +257,12 @@ ITEMS.forEach(function (it) { var o = new Option(it[0], it[0]); $('item').add(o)
 function urutSta() { STA.sort(function (a, b) { return staKeMeter(a) - staKeMeter(b); }); }
 function isiDaftarSta() {
   urutSta(); $('sta').innerHTML = '';
-  STA.forEach(function (s) { $('sta').add(new Option(s, s)); });
+  var grup = {};
+  STA.forEach(function (s) {
+    var sg = segmenDari(s);
+    if (!grup[sg]) { grup[sg] = document.createElement('optgroup'); grup[sg].label = sg; $('sta').appendChild(grup[sg]); }
+    grup[sg].appendChild(new Option(s, s));
+  });
   $('sta').add(new Option('\u270E Ketik STA lain...', 'LAIN'));
 }
 isiDaftarSta();
@@ -291,7 +305,7 @@ function barisStempel() {
   var r = [['Proyek', PROYEK], ['Pekerjaan', it[0].replace(/^Pendukung: /, '')]];
   if (j === 'PENDUKUNG') r.push(['Keterangan', pilih.ket]);
   else {
-    r.push(['Lokasi', 'STA ' + pilih.sta + ' (' + pilih.sisi + ')']);
+    r.push(['Lokasi', 'STA ' + pilih.sta + ' (' + pilih.sisi + ') \u00B7 ' + segmenDari(pilih.sta)]);
     r.push(['Kondisi', j === 'FE' ? '0% (kondisi awal)' : pilih.kondisi]);
   }
   return r;
@@ -332,7 +346,7 @@ var stream = null, kameraGagal = false;
 function nyalakanKamera() {
   if (stream || kameraGagal) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { kameraGagal = true; return; }
-  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } })
+  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } } })
     .then(function (s) { stream = s; $('video').srcObject = s; aturFiturKamera(); })
     .catch(function () { kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
 }
@@ -421,13 +435,13 @@ $('btnJepret').onclick = function () {
     kilat();
     var a = arahFisik(), sudut = a === 'kiri' ? -90 : a === 'kanan' ? 90 : 0;
     if (SET.balik && sudut) sudut = -sudut;
-    if (sudut) {
-      var t = document.createElement('canvas'), W0 = v.videoWidth, H0 = v.videoHeight;
-      t.width = H0; t.height = W0;
-      var gt = t.getContext('2d');
-      gt.translate(H0 / 2, W0 / 2); gt.rotate(sudut * Math.PI / 180); gt.drawImage(v, -W0 / 2, -H0 / 2);
-      buatFoto(t, t.width, t.height);
-    } else buatFoto(v, v.videoWidth, v.videoHeight);
+    $('btnJepret').disabled = true; toast('Memproses foto...', 4000);
+    ambilGambar(v, function (src, W0, H0) {
+      $('btnJepret').disabled = false; cekArah();
+      if (sudut) buatFoto(putarGambar(src, W0, H0, sudut), H0, W0);
+      else buatFoto(src, W0, H0);
+      if (src.close) try { src.close(); } catch (e) {}
+    });
   } else {
     $('kameraCadangan').value = ''; $('kameraCadangan').click();
   }
@@ -440,15 +454,85 @@ $('kameraCadangan').onchange = function () {
 };
 function kilat() { var k = $('kilat'); k.style.transition = 'none'; k.style.opacity = .8; setTimeout(function () { k.style.transition = 'opacity .25s'; k.style.opacity = 0; }, 40); }
 
+function putarGambar(src, W0, H0, sudut) {
+  var t = document.createElement('canvas'); t.width = H0; t.height = W0;
+  var gt = t.getContext('2d');
+  gt.translate(H0 / 2, W0 / 2); gt.rotate(sudut * Math.PI / 180); gt.drawImage(src, -W0 / 2, -H0 / 2);
+  return t;
+}
+
+// Ambil FOTO ASLI kamera (resolusi penuh, fokus & olah gambar bawaan HP) lewat ImageCapture.
+// Kalau HP tidak mendukung / lebih dari 5 detik, pakai bingkai video seperti sebelumnya.
+function ambilGambar(v, cb) {
+  var vw = v.videoWidth, vh = v.videoHeight, t = trek();
+  // contoh kecil gambar layar untuk menyamakan arah foto asli dengan tampilan kamera
+  var ref = document.createElement('canvas'); ref.width = 32; ref.height = 32;
+  var s0 = Math.min(vw, vh); ref.getContext('2d').drawImage(v, (vw - s0) / 2, (vh - s0) / 2, s0, s0, 0, 0, 32, 32);
+  var pakaiVideo = function () { cb(v, vw, vh); };
+  if (!window.ImageCapture || !t || SET.mutu === 'video') { pakaiVideo(); return; }
+  var selesai = false, ic;
+  try { ic = new ImageCapture(t); } catch (e) { pakaiVideo(); return; }
+  var batas = setTimeout(function () { if (!selesai) { selesai = true; pakaiVideo(); } }, 5000);
+  ic.takePhoto().then(function (blob) {
+    return createImageBitmap(blob, { imageOrientation: 'from-image' });
+  }).then(function (bmp) {
+    if (selesai) { bmp.close(); return; }
+    selesai = true; clearTimeout(batas);
+    var hasil = samakanArah(bmp, ref, vw >= vh);
+    cb(hasil, hasil.width, hasil.height);
+  }).catch(function () { if (!selesai) { selesai = true; clearTimeout(batas); pakaiVideo(); } });
+}
+// foto asli bisa berbeda arah dengan tampilan; pilih putaran yang paling mirip dengan tampilan kamera
+function samakanArah(bmp, ref, videoLandscape) {
+  var W = bmp.width, H = bmp.height, sama = (W >= H) === videoLandscape;
+  var calon = sama ? [0, 180] : [90, -90];
+  var rd = ref.getContext('2d').getImageData(0, 0, 32, 32).data, best = calon[0], skor = 1e18;
+  calon.forEach(function (sd) {
+    var c = document.createElement('canvas'); c.width = 32; c.height = 32;
+    var g = c.getContext('2d'), s = Math.min(W, H);
+    g.translate(16, 16); g.rotate(sd * Math.PI / 180);
+    g.drawImage(bmp, (W - s) / 2, (H - s) / 2, s, s, -16, -16, 32, 32);
+    var d = g.getImageData(0, 0, 32, 32).data, e = 0;
+    for (var i = 0; i < d.length; i += 4) e += Math.abs((d[i] + d[i + 1] + d[i + 2]) - (rd[i] + rd[i + 1] + rd[i + 2]));
+    if (e < skor) { skor = e; best = sd; }
+  });
+  if (best === 0) return bmp;
+  var out = document.createElement('canvas'), tegakLurus = Math.abs(best) === 90;
+  out.width = tegakLurus ? H : W; out.height = tegakLurus ? W : H;
+  var go = out.getContext('2d');
+  go.translate(out.width / 2, out.height / 2); go.rotate(best * Math.PI / 180); go.drawImage(bmp, -W / 2, -H / 2);
+  bmp.close();
+  return out;
+}
+
+// penajaman ringan (unsharp sederhana) supaya detail seperti angka meteran lebih jelas
+function pertajam(g, W, H, kuat) {
+  var img = g.getImageData(0, 0, W, H), s = img.data, o = new Uint8ClampedArray(s.length), w4 = W * 4, k = kuat;
+  o.set(s);
+  for (var y = 1; y < H - 1; y++) {
+    for (var x = 1; x < W - 1; x++) {
+      var i = y * w4 + x * 4;
+      for (var c = 0; c < 3; c++) {
+        var p = i + c;
+        o[p] = s[p] * (1 + 4 * k) - k * (s[p - 4] + s[p + 4] + s[p - w4] + s[p + w4]);
+      }
+    }
+  }
+  img.data.set(o); g.putImageData(img, 0, 0);
+}
+
 function buatFoto(src, W0, H0) {
-  // potong 4:3 dari tengah, maks 1600 px
+  // potong 4:3 dari tengah; ukuran maks sesuai Setelan (Tinggi 2048 px / Standar 1600 px)
+  var maks = SET.mutu === 'standar' ? 1600 : 2048;
   var r = 4 / 3, sw = W0, sh = H0;
   if (W0 / H0 > r) sw = Math.round(H0 * r); else sh = Math.round(W0 / r);
   var sx = Math.round((W0 - sw) / 2), sy = Math.round((H0 - sh) / 2);
-  var sk = Math.min(1, 1600 / sw), W = Math.round(sw * sk), H = Math.round(sh * sk);
+  var sk = Math.min(1, maks / sw), W = Math.round(sw * sk), H = Math.round(sh * sk);
   var c = $('kanvas'); c.width = W; c.height = H;
   var g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+  if (SET.tajam !== false) pertajam(g, W, H, 0.3);
   gambarStempel(g, W, H, barisStempel());
   var it = itemAktif(), j = jenis(), waktu = new Date();
   var meta = { item: it[0], sta: j === 'PENDUKUNG' ? '00+000' : pilih.sta, sisi: j === 'PENDUKUNG' ? '-' : pilih.sisi,
@@ -468,7 +552,7 @@ function buatFoto(src, W0, H0) {
     };
     if (SET.tinjau === false) simpan();
     else tampilTinjau(blob, rec.nama + '  \u2022  ' + it[0], simpan);
-  }); }, 'image/jpeg', 0.85);
+  }); }, 'image/jpeg', 0.9);
 }
 
 // layar periksa hasil foto: ULANG = buang & foto lagi, SIMPAN = simpan ke HP/galeri & kirim
@@ -702,8 +786,17 @@ function isiFolder(folder) {
   CACHE_URAI[folder] = { w: STATUS.waktu, d: d };
   return d;
 }
+// STA grid (tanpa STA ketikan spot). Foto dihitung untuk STA grid TERDEKAT saja,
+// supaya 1 foto di 21+500 tidak ikut membuat 21+490 (beda 10 m) terlihat lengkap.
+function staGrid() { var t = SET.staTambah || []; return STA.filter(function (s) { return t.indexOf(s) < 0; }); }
+function terdekat(m) {
+  var best = null, d = 1e9;
+  staGrid().forEach(function (s) { var x = Math.abs(staKeMeter(s) - m); if (x < d) { d = x; best = staKeMeter(s); } });
+  return best;
+}
 function cocok(e, tgt) {
   if (e.m === null || Math.abs(e.m - tgt.m) > 12.5) return false;
+  if (e.m !== tgt.m && terdekat(e.m) !== tgt.m) return false;
   if (tgt.pos && e.pos !== tgt.pos) return false;
   if (tgt.prog && e.prog !== tgt.prog) return false;
   if (tgt.n && e.n !== tgt.n) return false;
@@ -732,7 +825,14 @@ function gambarKurang() {
     if (j === 'PENDUKUNG' || j === 'SPOT') { box.innerHTML = '<div class="ket">Item ini per kegiatan / per spot, tidak dicek per STA.</div>'; $('ringkasKurang').textContent = ''; return; }
     var kol = j === 'FE' ? [['L', 'L'], ['CL', 'CL'], ['R', 'R']] : j === 'TT' ? [['1', '1'], ['2', '2'], ['3', '3']] : [['0%', '0%'], ['50%', '50%'], ['100%', '100%']];
     var folder = j === 'LR' ? it[1] + ' ' + sisi : it[1], kode = kodeItem(it), nLengkap = 0, nKurang = 0;
-    STA.forEach(function (sta) {
+    var perSeg = {}, segAkhir = '';
+    staGrid().forEach(function (sta) {
+      var sg = segmenDari(sta);
+      if (sg !== segAkhir) {
+        segAkhir = sg; perSeg[sg] = perSeg[sg] || [0, 0];
+        var hd = document.createElement('div'); hd.style.cssText = 'background:#E3F1EF;color:#1F5F5B;font-weight:800;padding:6px 8px;border-radius:6px;margin-top:6px';
+        hd.textContent = sg; hd.id = 'seg-' + sg.slice(-1); box.appendChild(hd);
+      }
       var sel = kol.map(function (k, idx) {
         var nama = j === 'FE' ? sta + ' ' + k[0] : j === 'TT' ? sta + ' ' + sisi + ' ' + k[0] : sta + ' ' + sisi + ' ' + k[0];
         var st = adaDi(folder, nama);
@@ -747,6 +847,7 @@ function gambarKurang() {
       });
       var lengkap = sel.every(function (s) { return s[1]; });
       if (lengkap) nLengkap++; else nKurang++;
+      perSeg[sg][0]++; if (lengkap) perSeg[sg][1]++;
       var d = document.createElement('div');
       d.innerHTML = '<span><b>' + sta + '</b></span><span>' + sel.map(function (s) {
         var c = s[1] === 'ada' ? 'c-ada' : s[1] === 'salin' ? 'c-salin' : s[1] === 'HP' ? 'c-hp' : 'c-blm';
@@ -755,7 +856,11 @@ function gambarKurang() {
       d.onclick = function () { pilih.item = it[0]; pilih.sta = sta; if (j !== 'TT') pilih.sisi = j === 'FE' ? 'L' : sisi; aturPanel(); tampil('lyrKamera'); toast('Siap foto ' + sta); };
       box.appendChild(d);
     });
-    $('ringkasKurang').innerHTML = '<b>' + nLengkap + '</b> STA lengkap, <b style="color:#991b1b">' + nKurang + '</b> STA masih kurang. Ketuk STA untuk langsung memotret.';
+    $('ringkasKurang').innerHTML = '<b>' + nLengkap + '</b> STA lengkap, <b style="color:#991b1b">' + nKurang + '</b> STA masih kurang. Ketuk STA untuk langsung memotret.<br>' +
+      Object.keys(perSeg).map(function (sg) {
+        var v = perSeg[sg], kls = v[1] === v[0] ? 'c-ada' : (v[1] ? 'c-hp' : 'c-blm');
+        return '<span class="chip ' + kls + '" style="margin:4px 4px 0 0;cursor:pointer" onclick="document.getElementById(\'seg-' + sg.slice(-1) + '\').scrollIntoView({behavior:\'smooth\'})">' + sg + ': ' + v[1] + '/' + v[0] + '</span>';
+      }).join('');
   });
 }
 
@@ -764,12 +869,14 @@ $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
 $('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = pilih.sisi; tampil('lyrKurang'); gambarKurang(); };
 $('btnSetelan').onclick = function () {
   $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
-  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false;
+  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false; $('sTajam').checked = SET.tajam !== false; $('sMutu').value = SET.mutu || 'tinggi';
   tampil('lyrSetelan');
 };
 ['sGaleri', 'sOtomatis', 'sMaju', 'sBalik', 'sTinjau'].forEach(function (id) {
   $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; SET.tinjau = $('sTinjau').checked; tulisSet(SET); };
 });
+$('sTajam').onchange = function () { SET.tajam = this.checked; tulisSet(SET); };
+$('sMutu').onchange = function () { SET.mutu = this.value; tulisSet(SET); };
 $('btnTes').onclick = function () {
   SET.url = $('sUrl').value.trim(); SET.kode = $('sKode').value.trim(); tulisSet(SET);
   $('hasilTes').textContent = 'menguji...';
