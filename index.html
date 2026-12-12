@@ -28,6 +28,23 @@
   #stempelLive div:first-child { border-top:0; }
   #stempelLive b { background:var(--teal); color:#fff; padding:2px 6px; min-width:64px; }
   #stempelLive span { padding:2px 6px; color:#111; white-space:nowrap; }
+  #fokus { position:absolute; width:70px; height:70px; margin:-35px 0 0 -35px; border:2px solid #facc15; border-radius:50%;
+           pointer-events:none; opacity:0; transition:opacity .3s, transform .3s; transform:scale(1.3); }
+  #fokus.tampil { opacity:1; transform:scale(1); }
+  #zoomBox { position:absolute; right:8px; bottom:8px; display:none; align-items:center; gap:6px; background:rgba(0,0,0,.45);
+             padding:4px 8px; border-radius:16px; color:#fff; font-size:12px; font-weight:700; z-index:3; }
+  #zoomBox input { width:110px; }
+  #tinjau { position:fixed; inset:0; background:#000; z-index:40; display:none; flex-direction:column; }
+  #tinjau.tampil { display:flex; }
+  /* HP miring tapi layar tetap tegak: seluruh layar periksa diputar supaya terbaca lurus */
+  #tinjau.putarKiri, #tinjau.putarKanan { inset:auto; left:50%; top:50%; width:100vh; height:100vw; }
+  #tinjau.putarKiri { transform:translate(-50%,-50%) rotate(90deg); }
+  #tinjau.putarKanan { transform:translate(-50%,-50%) rotate(-90deg); }
+  #tinjau img { flex:1; min-height:0; width:100%; object-fit:contain; }
+  #tinjau .tbl { display:flex; gap:10px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:#0f1716; }
+  #tinjau .tbl button { flex:1; padding:15px; font-size:17px; font-weight:800; border-radius:12px; border:0; }
+  #tinjau .ulang { background:#fff; color:#b91c1c; } #tinjau .simpan { background:#2a8a83; color:#fff; }
+  #tinjau .judulT { color:#e5e7eb; font-size:13px; text-align:center; padding:8px; background:#0f1716; }
   #kilat { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .25s; }
   #putar { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; color:#fff;
            background:rgba(0,0,0,.72); font-size:18px; font-weight:700; padding:20px; }
@@ -89,6 +106,8 @@
     <div id="bingkai">
       <video id="video" playsinline muted autoplay></video>
       <div id="kilat"></div>
+      <div id="fokus"></div>
+      <div id="zoomBox">&#128269;<input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><span id="zoomNilai">1x</span></div>
       <div id="virtual">
         <div id="stempelLive"></div>
         <div id="miringOk" class="sembunyi">HP miring &#10003;</div>
@@ -174,13 +193,19 @@
       <label class="cek"><input type="checkbox" id="sGaleri" checked> Simpan setiap foto ke galeri HP (folder Download)</label>
       <label class="cek"><input type="checkbox" id="sOtomatis" checked> Kirim otomatis ke Drive saat ada sinyal</label>
       <label class="cek"><input type="checkbox" id="sMaju"> STA maju 25 m otomatis setelah jepret (item biasa)</label>
+      <label class="cek"><input type="checkbox" id="sTinjau" checked> Tampilkan hasil foto dulu sebelum disimpan (bisa jepret ulang)</label>
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v6 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v7 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
+<div id="tinjau">
+  <div class="judulT" id="tinjauJudul"></div>
+  <img id="tinjauImg" alt="hasil foto">
+  <div class="tbl"><button class="ulang" id="btnTUlang">&#8635; ULANG</button><button class="simpan" id="btnTSimpan">&#10003; SIMPAN</button></div>
+</div>
 <div id="toast"></div>
 <canvas id="kanvas" class="sembunyi"></canvas>
 <input type="file" id="kameraCadangan" accept="image/*" capture="environment" class="sembunyi">
@@ -308,9 +333,46 @@ function nyalakanKamera() {
   if (stream || kameraGagal) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { kameraGagal = true; return; }
   navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } } })
-    .then(function (s) { stream = s; $('video').srcObject = s; })
+    .then(function (s) { stream = s; $('video').srcObject = s; aturFiturKamera(); })
     .catch(function () { kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
 }
+// ---------- fokus & zoom (kalau didukung kamera HP) ----------
+function trek() { return stream ? stream.getVideoTracks()[0] : null; }
+function kemampuan() { var t = trek(); try { return t && t.getCapabilities ? t.getCapabilities() : {}; } catch (e) { return {}; } }
+function aturFiturKamera() {
+  var cap = kemampuan(), t = trek();
+  if (cap.focusMode && cap.focusMode.indexOf('continuous') >= 0) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+  if (cap.zoom && cap.zoom.max > cap.zoom.min) {
+    var z = $('zoom'); z.min = cap.zoom.min; z.max = Math.min(cap.zoom.max, 8); z.step = cap.zoom.step || 0.1;
+    var now = (t.getSettings && t.getSettings().zoom) || cap.zoom.min; z.value = now; $('zoomNilai').textContent = (+now).toFixed(1) + 'x';
+    $('zoomBox').style.display = 'flex';
+  }
+}
+$('zoom').oninput = function () {
+  var t = trek(), v = +this.value; $('zoomNilai').textContent = v.toFixed(1) + 'x';
+  if (t) t.applyConstraints({ advanced: [{ zoom: v }] }).catch(function () {});
+};
+// ketuk layar kamera = fokus ke titik itu
+$('bingkai').addEventListener('click', function (e) {
+  if (e.target.closest && e.target.closest('#zoomBox')) return;
+  var r = $('bingkai').getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  var f = $('fokus'); f.style.left = (x * 100) + '%'; f.style.top = (y * 100) + '%';
+  f.classList.remove('tampil'); void f.offsetWidth; f.classList.add('tampil');
+  setTimeout(function () { f.classList.remove('tampil'); }, 1200);
+  var t = trek(), cap = kemampuan(); if (!t) return;
+  var adv = {};
+  if (cap.pointsOfInterest || 'pointsOfInterest' in (t.getSupportedConstraints ? t.getSupportedConstraints() : navigator.mediaDevices.getSupportedConstraints())) adv.pointsOfInterest = [{ x: x, y: y }];
+  if (cap.focusMode) {
+    if (cap.focusMode.indexOf('single-shot') >= 0) adv.focusMode = 'single-shot';
+    else if (cap.focusMode.indexOf('continuous') >= 0) adv.focusMode = 'continuous';
+  }
+  t.applyConstraints({ advanced: [adv] }).then(function () {
+    // kembali ke fokus otomatis setelah 4 detik
+    if (adv.focusMode === 'single-shot' && cap.focusMode.indexOf('continuous') >= 0)
+      setTimeout(function () { t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); }, 4000);
+  }).catch(function () {});
+});
+
 // Arah HP dibaca dari sensor gravitasi, jadi tetap benar walau "putar otomatis" di HP dimatikan.
 var gx = null, gy = null;
 window.addEventListener('devicemotion', function (e) {
@@ -399,11 +461,32 @@ function buatFoto(src, W0, H0) {
   c.toBlob(function (mentah) { tambahExif(mentah, waktu, function (blob) {
     var rec = { id: Date.now(), blob: blob, thumb: thumb, meta: meta, label: label, folder: it[1] + (j === 'LR' ? ' ' + pilih.sisi : ''),
                 nama: namaFile(), status: 'tunda', pesan: 'di HP, belum dikirim' };
-    if (SET.galeri) simpanKeGaleri(blob, label);
-    simpanRec(rec, function () { muatAntri(); toast('Tersimpan: ' + namaFile()); if (SET.otomatis) prosesKirim(); });
-    majuSetelahJepret();
+    var simpan = function () {
+      if (SET.galeri) simpanKeGaleri(blob, label);
+      simpanRec(rec, function () { muatAntri(); toast('Tersimpan: ' + rec.nama); if (SET.otomatis) prosesKirim(); });
+      majuSetelahJepret();
+    };
+    if (SET.tinjau === false) simpan();
+    else tampilTinjau(blob, rec.nama + '  \u2022  ' + it[0], simpan);
   }); }, 'image/jpeg', 0.85);
 }
+
+// layar periksa hasil foto: ULANG = buang & foto lagi, SIMPAN = simpan ke HP/galeri & kirim
+var tinjauUrl = null, tinjauSimpan = null;
+function tampilTinjau(blob, judul, simpan) {
+  if (tinjauUrl) URL.revokeObjectURL(tinjauUrl);
+  tinjauUrl = URL.createObjectURL(blob); tinjauSimpan = simpan;
+  $('tinjauImg').src = tinjauUrl; $('tinjauJudul').textContent = judul + '  (ketuk foto untuk memperbesar)';
+  var a = arahFisik(), tj = $('tinjau'), kiri = (a === 'kiri') !== !!SET.balik;
+  tj.classList.toggle('putarKiri', (a === 'kiri' || a === 'kanan') && kiri);
+  tj.classList.toggle('putarKanan', (a === 'kiri' || a === 'kanan') && !kiri);
+  tj.classList.add('tampil');
+}
+function tutupTinjau() { $('tinjau').classList.remove('tampil'); $('tinjauImg').style.objectFit = 'contain'; }
+$('btnTUlang').onclick = function () { tinjauSimpan = null; tutupTinjau(); toast('Foto dibuang, silakan jepret ulang'); };
+$('btnTSimpan').onclick = function () { var f = tinjauSimpan; tinjauSimpan = null; tutupTinjau(); if (f) f(); };
+// ketuk foto = lihat ukuran asli (cek fokus / angka meteran), ketuk lagi = kembali
+$('tinjauImg').onclick = function () { this.style.objectFit = this.style.objectFit === 'none' ? 'contain' : 'none'; };
 
 // Tanggal & jam foto ditanam sebagai EXIF (DateTimeOriginal) supaya album Excel
 // otomatis mengisi tanggal di bawah foto, tanpa tanggal tercetak di stempel.
@@ -681,11 +764,11 @@ $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
 $('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = pilih.sisi; tampil('lyrKurang'); gambarKurang(); };
 $('btnSetelan').onclick = function () {
   $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
-  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik;
+  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false;
   tampil('lyrSetelan');
 };
-['sGaleri', 'sOtomatis', 'sMaju', 'sBalik'].forEach(function (id) {
-  $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; tulisSet(SET); };
+['sGaleri', 'sOtomatis', 'sMaju', 'sBalik', 'sTinjau'].forEach(function (id) {
+  $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; SET.tinjau = $('sTinjau').checked; tulisSet(SET); };
 });
 $('btnTes').onclick = function () {
   SET.url = $('sUrl').value.trim(); SET.kode = $('sKode').value.trim(); tulisSet(SET);
