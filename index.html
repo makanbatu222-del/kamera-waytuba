@@ -53,6 +53,8 @@
   .barisP { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
   .barisP select { flex:1; min-width:0; font-size:15px; padding:9px 8px; border-radius:9px; border:1px solid #2c3d3b; background:#16211f; color:#fff; }
   .seg { display:flex; gap:5px; }
+  .barisP.bungkus { flex-wrap:wrap; }
+  #kondisi button[data-v="Join Survey"] { font-size:13px; padding:9px 7px; }
   .seg button { min-width:46px; padding:9px 8px; font-size:15px; font-weight:800; border-radius:9px; border:1.5px solid #3d6e6a; background:#16211f; color:#cfe5e2; }
   .seg button.on { background:#2a8a83; border-color:#2a8a83; color:#fff; }
   .seg button:disabled { opacity:.3; }
@@ -143,7 +145,7 @@
       <button class="kecil" id="staMaju">&#9654;</button>
     </div>
     <div class="barisP sembunyi" id="barisKet"><select id="ketPendukung"></select></div>
-    <div class="barisP" style="justify-content:space-between">
+    <div class="barisP bungkus" style="justify-content:space-between">
       <div class="seg" id="sisi"><button data-v="L">L</button><button data-v="CL">CL</button><button data-v="R">R</button></div>
       <div class="seg" id="kondisi"></div>
     </div>
@@ -291,7 +293,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v15 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v16 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -363,7 +365,7 @@ function aturPanel() {
   var j = jenis(), it = itemAktif();
   $('item').value = pilih.item; $('sta').value = pilih.sta; $('ketPendukung').value = pilih.ket;
   var kond = j === 'TT' ? [['Foto 1 - kondisi sebelum ditutup', '1'], ['Foto 2 - pengukuran', '2'], ['Foto 3 - diperiksa pengawas', '3']]
-           : (j === 'LR' || j === 'SPOT') ? [['0%', '0%'], ['50%', '50%'], ['100%', '100%']] : [];
+           : (j === 'LR' || j === 'SPOT') ? [['0%', '0%'], ['50%', '50%'], ['100%', '100%'], ['Join Survey', 'Join Survey']] : [];
   if (j === 'FE') pilih.kondisi = '0%';
   else if (j === 'PENDUKUNG') pilih.kondisi = 'Pendukung (SMKK / mutu / material / rapat)';
   else if (!kond.some(function (k) { return k[0] === pilih.kondisi; })) pilih.kondisi = kond[0][0];
@@ -386,7 +388,7 @@ function segarkan() {
   // stempel live
   var rows = barisStempel();
   $('stempelLive').innerHTML = rows.map(function (r) { return '<div><b>' + r[0] + '</b><span>' + r[1] + '</span></div>'; }).join('');
-  $('info').textContent = 'Nama file: ' + namaFile();
+  $('info').textContent = 'Nama file: ' + namaFile() + (pilih.kondisi === 'Join Survey' && (jenis() === 'LR' || jenis() === 'SPOT') ? ' 1, 2, 3... (folder Join Survey, boleh banyak foto)' : '');
   if (typeof gambarGps === 'function') gambarGps();
   SET.item = pilih.item; SET.sta = pilih.sta; SET.sisi = pilih.sisi; SET.kondisi = pilih.kondisi; SET.ket = pilih.ket; tulisSet(SET);
 }
@@ -405,6 +407,7 @@ function namaFile(p, it) {
   if (j === 'PENDUKUNG') return 'tanggal ' + p.ket;
   if (j === 'FE') return p.sta + ' ' + p.sisi;
   if (j === 'TT') return p.sta + ' ' + p.sisi + ' ' + p.kondisi.charAt(5);
+  if (p.kondisi === 'Join Survey') return p.sta + ' ' + p.sisi + ' JS';   // nomor 1, 2, 3 ditambahkan di Drive
   return p.sta + ' ' + p.sisi + ' ' + p.kondisi;
 }
 $('item').onchange = function () { pilih.item = this.value; aturPanel(); };
@@ -773,7 +776,7 @@ function majuSetelahJepret() {
     var urut = ['L', 'CL', 'R'], i = urut.indexOf(pilih.sisi);
     if (i < 2) pilih.sisi = urut[i + 1]; else { pilih.sisi = 'L'; geserSta(1); }
     segarkan();
-  } else if (SET.maju && (j === 'LR')) geserSta(1);
+  } else if (SET.maju && (j === 'LR') && pilih.kondisi !== 'Join Survey') geserSta(1);
 }
 
 function simpanKeGaleri(blob, label) {
