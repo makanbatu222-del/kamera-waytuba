@@ -94,6 +94,25 @@
   .c-ada { background:#dcfce7; color:#166534; } .c-hp { background:#fef3c7; color:#92400e; } .c-salin { background:#e0f2fe; color:#075985; } .c-blm { background:#fee2e2; color:#991b1b; }
   .ket { font-size:12px; color:var(--abu); }
   .sembunyi { display:none !important; }
+  .bar { font-size:13px; font-weight:700; border-radius:9px; padding:7px 10px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; }
+  #gpsBar { background:#16211f; color:#9ca3af; border:1px solid #2c3d3b; }
+  #gpsBar.hijau { color:#86efac; border-color:#15803d; } #gpsBar.kuning { color:#fde68a; border-color:#b45309; } #gpsBar.merah { color:#fff; background:#991b1b; border-color:#dc2626; }
+  #targetBar { background:#1e3a8a; color:#fff; } #targetBar.selesai { background:#15803d; } #targetBar.telat { background:#b91c1c; }
+  .bar .aksi { background:rgba(255,255,255,.18); border:0; color:inherit; font-weight:800; font-size:12px; padding:5px 8px; border-radius:7px; white-space:nowrap; }
+  .kotakCek { display:flex; gap:12px; flex-wrap:wrap; } .kotakCek label { display:flex; align-items:center; gap:5px; font-size:15px; font-weight:700; }
+  .kotakCek input { width:20px; height:20px; }
+  .dua-kol { display:flex; gap:8px; } .dua-kol > div { flex:1; }
+  .tgt { border:1px solid #e5e7eb; border-radius:10px; padding:10px; margin-bottom:10px; }
+  .tgt .jdl { display:flex; justify-content:space-between; gap:8px; font-size:14px; font-weight:800; color:#1F5F5B; }
+  .tgt .jdl button { background:none; border:0; color:#b91c1c; font-size:18px; padding:0 4px; }
+  .tgt .sisa { margin-top:6px; display:flex; flex-wrap:wrap; gap:5px; }
+  .tgt .sisa span { background:#fee2e2; color:#991b1b; border-radius:6px; padding:5px 7px; font-size:12px; font-weight:800; cursor:pointer; }
+  .gpsBesar { font-size:28px; font-weight:900; color:#1F5F5B; text-align:center; margin:6px 0; }
+  #koreksiImg { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:3; }
+  #koreksiBar { background:#7c2d12; color:#fff; }
+  body.koreksi #btnJepret { background:#c2410c; font-size:10px; line-height:1.1; }
+  body.koreksi #putar, body.koreksi #stempelLive, body.koreksi #zoomBox { display:none !important; }
+  #daftarAntri .edit { background:#fff7ed; color:#c2410c; border:1px solid #fdba74; border-radius:7px; font-weight:800; font-size:12px; padding:5px 8px; margin-left:4px; }
   #toast { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:rgba(17,24,39,.92); color:#fff; padding:9px 14px;
            border-radius:20px; font-size:14px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:50; max-width:90%; text-align:center; }
 </style>
@@ -105,6 +124,7 @@
   <div id="bidang">
     <div id="bingkai">
       <video id="video" playsinline muted autoplay></video>
+      <img id="koreksiImg" class="sembunyi" alt="">
       <div id="kilat"></div>
       <div id="fokus"></div>
       <div id="zoomBox">&#128269;<input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><span id="zoomNilai">1x</span></div>
@@ -132,8 +152,14 @@
       <button id="btnJepret">JEPRET</button>
       <button class="ikonBtn" id="btnKurang">&#9776; Cek kurang</button>
     </div>
+    <div id="koreksiBar" class="bar sembunyi"><span id="koreksiTeks"></span><button class="aksi" id="koreksiBatal">Batal</button></div>
+    <div id="gpsBar" class="bar sembunyi"><span id="gpsTeks"></span><button class="aksi" id="gpsPakai">pakai</button></div>
+    <div id="targetBar" class="bar sembunyi"><span id="targetTeks"></span><span>&#9656;</span></div>
     <div id="info"></div>
-    <div style="text-align:center;margin-top:2px"><button class="kecil" id="btnSetelan" style="font-size:12px;padding:5px 10px">&#9881; Setelan</button></div>
+    <div style="text-align:center;margin-top:2px">
+      <button class="kecil" id="btnTarget" style="font-size:12px;padding:5px 10px">&#127919; Target hari ini</button>
+      <button class="kecil" id="btnSetelan" style="font-size:12px;padding:5px 10px">&#9881; Setelan</button>
+    </div>
   </div>
 </section>
 
@@ -174,6 +200,58 @@
   </div>
 </section>
 
+<!-- ===================== TARGET HARI INI ===================== -->
+<section class="layar hal" id="lyrTarget">
+  <header><button data-kembali>&#8592;</button>Target foto hari ini</header>
+  <div class="isi">
+    <div class="kartu">
+      <h4>Daftar target</h4>
+      <div id="daftarTarget"></div>
+      <button class="tombol dua" id="btnTgtStatus">&#8635; Perbarui dari Drive</button>
+      <div class="ket" id="tgtWaktu" style="margin-top:6px"></div>
+    </div>
+    <div class="kartu">
+      <h4>Tambah target</h4>
+      <label class="j" style="margin-top:0">Pekerjaan</label><select id="tItem"></select>
+      <div id="tBarisSisi"><label class="j">Sisi</label>
+        <select id="tSisi"><option value="L">L</option><option value="R">R</option><option value="LR">L &amp; R</option></select></div>
+      <div class="dua-kol">
+        <div><label class="j">Dari STA</label><select id="tDari"></select></div>
+        <div><label class="j">Sampai STA</label><select id="tSampai"></select></div>
+      </div>
+      <label class="j">Foto yang harus ada</label>
+      <div class="kotakCek" id="tKol"></div>
+      <div style="height:12px"></div>
+      <button class="tombol" id="btnTgtTambah">+ Tambah target</button>
+      <div class="ket" style="margin-top:8px">Contoh: hari ini LPA dipadatkan 23+700 &ndash; 23+900 &rarr; pilih LPA, L &amp; R, 50% dan 100%.
+        Sisa foto langsung terlihat di layar kamera. Foto 0% wajib sebelum alat masuk.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PATOK GPS ===================== -->
+<section class="layar hal" id="lyrPatok">
+  <header><button data-kembali>&#8592;</button>Patok STA (GPS)</header>
+  <div class="isi">
+    <div class="kartu">
+      <h4>Tandai patok</h4>
+      <div class="ket">Berdiri tepat di patok STA (di as / tengah jalan), tunggu akurasi bagus, lalu tekan TANDAI. Cukup tiap 100 m, sekali untuk semua HP.</div>
+      <div class="gpsBesar" id="pkAkurasi">GPS: menunggu...</div>
+      <label class="j">STA patok ini</label><select id="pkSta"></select>
+      <div style="height:10px"></div>
+      <button class="tombol" id="btnPkTandai">&#128205; TANDAI DI SINI</button>
+      <div class="ket" id="pkInfo" style="margin-top:6px"></div>
+    </div>
+    <div class="kartu">
+      <h4>Patok tersimpan</h4>
+      <div class="ket" id="pkRingkas"></div>
+      <div class="daftar" id="pkDaftar"></div>
+      <div style="height:8px"></div>
+      <button class="tombol dua" id="btnPkSinkron">&#8635; Sinkron dengan Drive</button>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== SETELAN ===================== -->
 <section class="layar hal" id="lyrSetelan">
   <header><button data-kembali>&#8592;</button>Setelan</header>
@@ -204,7 +282,13 @@
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v11 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu">
+      <h4>GPS</h4>
+      <label class="cek"><input type="checkbox" id="sGps" checked> Pakai GPS: cek STA &amp; simpan lokasi di foto</label>
+      <div style="height:6px"></div>
+      <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
+    </div>
+    <div class="kartu ket">Kamera Way Tuba v14 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -241,6 +325,8 @@ function toast(t, ms) { var x = $('toast'); x.textContent = t; x.style.opacity =
 function tampil(id) {
   [].forEach.call(document.querySelectorAll('.layar'), function (s) { s.classList.toggle('aktif', s.id === id); });
   if (id === 'lyrKamera') nyalakanKamera(); else matikanKamera();
+  if (id === 'lyrKamera' || id === 'lyrPatok') gpsMulai(); else gpsBerhenti();
+  if (id === 'lyrKamera') perbaruiTarget(false);
 }
 function matikanKamera() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
 [].forEach.call(document.querySelectorAll('[data-kembali]'), function (b) { b.onclick = function () { tampil('lyrKamera'); }; });
@@ -298,24 +384,25 @@ function segarkan() {
   var rows = barisStempel();
   $('stempelLive').innerHTML = rows.map(function (r) { return '<div><b>' + r[0] + '</b><span>' + r[1] + '</span></div>'; }).join('');
   $('info').textContent = 'Nama file: ' + namaFile();
+  if (typeof gambarGps === 'function') gambarGps();
   SET.item = pilih.item; SET.sta = pilih.sta; SET.sisi = pilih.sisi; SET.kondisi = pilih.kondisi; SET.ket = pilih.ket; tulisSet(SET);
 }
-function barisStempel() {
-  var j = jenis(), it = itemAktif();
+function barisStempel(p, it) {
+  p = p || pilih; it = it || itemAktif(); var j = it[2];
   var r = [['Proyek', PROYEK], ['Pekerjaan', it[0].replace(/^Pendukung: /, '')]];
-  if (j === 'PENDUKUNG') r.push(['Keterangan', pilih.ket]);
+  if (j === 'PENDUKUNG') r.push(['Keterangan', p.ket]);
   else {
-    r.push(['Lokasi', 'STA ' + pilih.sta + ' (' + pilih.sisi + ') \u00B7 ' + segmenDari(pilih.sta)]);
-    r.push(['Kondisi', j === 'FE' ? '0% (kondisi awal)' : pilih.kondisi]);
+    r.push(['Lokasi', 'STA ' + p.sta + ' (' + p.sisi + ') \u00B7 ' + segmenDari(p.sta)]);
+    r.push(['Kondisi', j === 'FE' ? '0% (kondisi awal)' : p.kondisi]);
   }
   return r;
 }
-function namaFile() {
-  var j = jenis();
-  if (j === 'PENDUKUNG') return 'tanggal ' + pilih.ket;
-  if (j === 'FE') return pilih.sta + ' ' + pilih.sisi;
-  if (j === 'TT') return pilih.sta + ' ' + pilih.sisi + ' ' + pilih.kondisi.charAt(5);
-  return pilih.sta + ' ' + pilih.sisi + ' ' + pilih.kondisi;
+function namaFile(p, it) {
+  p = p || pilih; it = it || itemAktif(); var j = it[2];
+  if (j === 'PENDUKUNG') return 'tanggal ' + p.ket;
+  if (j === 'FE') return p.sta + ' ' + p.sisi;
+  if (j === 'TT') return p.sta + ' ' + p.sisi + ' ' + p.kondisi.charAt(5);
+  return p.sta + ' ' + p.sisi + ' ' + p.kondisi;
 }
 $('item').onchange = function () { pilih.item = this.value; aturPanel(); };
 $('sta').onchange = function () {
@@ -404,7 +491,7 @@ function arahFisik() {
 function cekArah() {
   var a = arahFisik();
   $('putar').classList.toggle('tampil', a === 'tegak');
-  $('btnJepret').disabled = (a === 'tegak') && !kameraGagal;
+  $('btnJepret').disabled = (a === 'tegak') && !kameraGagal && !KOREKSI;
   $('miringOk').classList.toggle('sembunyi', !(a === 'kiri' || a === 'kanan'));
   aturVirtual(a);
 }
@@ -425,11 +512,24 @@ window.addEventListener('resize', cekArah);
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   else if (!document.hidden && $('lyrKamera').classList.contains('aktif')) nyalakanKamera();
+  if (document.hidden) gpsBerhenti();
+  else {
+    if ($('lyrKamera').classList.contains('aktif') || $('lyrPatok').classList.contains('aktif')) gpsMulai();
+    if ($('lyrKamera').classList.contains('aktif')) { perbaruiTarget(false, true); notifMati = 0; }
+  }
 });
 nyalakanKamera(); cekArah();
 
 $('btnJepret').onclick = function () {
+  if (KOREKSI) { simpanKoreksi(); return; }
   if (jenis() !== 'PENDUKUNG' && !staKeMeter(pilih.sta)) { toast('Pilih STA dulu'); return; }
+  if (GPS_MATI) ingatkanLokasi();
+  var cg = cekGps();
+  if (cg && cg.selisih > 30) {
+    if (!confirm('STA dipilih ' + pilih.sta + ', tapi GPS menunjukkan sekitar ' + teksSta(cg.m) +
+        ' (selisih ' + Math.round(cg.selisih) + ' m, akurasi ±' + Math.round(cg.acc) + ' m).\n\n' +
+        'OK = tetap foto sebagai ' + pilih.sta + ' (sudah cek patok)\nBatal = jangan foto dulu, cek patok / ketuk "pakai" di bar GPS')) return;
+  }
   var v = $('video');
   if (stream && v.videoWidth) {
     kilat();
@@ -533,21 +633,23 @@ function buatFoto(src, W0, H0) {
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
   if (SET.tajam !== false) pertajam(g, W, H, 0.3);
-  gambarStempel(g, W, H, barisStempel());
+  var kotakStempel = gambarStempel(g, W, H, barisStempel());
   var it = itemAktif(), j = jenis(), waktu = new Date();
   var meta = { item: it[0], sta: j === 'PENDUKUNG' ? '00+000' : pilih.sta, sisi: j === 'PENDUKUNG' ? '-' : pilih.sisi,
-               kondisi: pilih.kondisi, ket: j === 'PENDUKUNG' ? pilih.ket : '', waktu: waktu.toISOString(), petugas: 'aplikasi' };
+               kondisi: pilih.kondisi, ket: j === 'PENDUKUNG' ? pilih.ket : '', waktu: waktu.toISOString(), petugas: 'aplikasi', stempel: kotakStempel };
+  var gpsFoto = gpsSegar();
+  if (gpsFoto) { meta.lat = gpsFoto.lat; meta.lon = gpsFoto.lon; meta.akurasi = Math.round(gpsFoto.acc); var eg = staDariGps(gpsFoto); if (eg) meta.staGps = teksSta(eg.m); }
   var label = it[1] + ' ' + namaFile();
   // gambar kecil untuk daftar antrian (foto besar dihapus dari HP setelah terkirim)
   var tc = document.createElement('canvas'); tc.width = 160; tc.height = 120;
   tc.getContext('2d').drawImage(c, 0, 0, 160, 120);
   var thumb = tc.toDataURL('image/jpeg', 0.6);
-  c.toBlob(function (mentah) { tambahExif(mentah, waktu, function (blob) {
+  c.toBlob(function (mentah) { tambahExif(mentah, waktu, gpsFoto, function (blob) {
     var rec = { id: Date.now(), blob: blob, thumb: thumb, meta: meta, label: label, folder: it[1] + (j === 'LR' ? ' ' + pilih.sisi : ''),
                 nama: namaFile(), status: 'tunda', pesan: 'di HP, belum dikirim' };
     var simpan = function () {
       if (SET.galeri) simpanKeGaleri(blob, label);
-      simpanRec(rec, function () { muatAntri(); toast('Tersimpan: ' + rec.nama); if (SET.otomatis) prosesKirim(); });
+      simpanRec(rec, function () { muatAntri(); toast('Tersimpan: ' + rec.nama); if (SET.otomatis) prosesKirim(); setTimeout(function () { perbaruiTarget(true); }, 1900); });
       majuSetelahJepret();
     };
     if (SET.tinjau === false) simpan();
@@ -572,29 +674,53 @@ $('btnTSimpan').onclick = function () { var f = tinjauSimpan; tinjauSimpan = nul
 // ketuk foto = lihat ukuran asli (cek fokus / angka meteran), ketuk lagi = kembali
 $('tinjauImg').onclick = function () { this.style.objectFit = this.style.objectFit === 'none' ? 'contain' : 'none'; };
 
-// Tanggal & jam foto ditanam sebagai EXIF (DateTimeOriginal) supaya album Excel
-// otomatis mengisi tanggal di bawah foto, tanpa tanggal tercetak di stempel.
-function tambahExif(blob, d, cb) {
+// Tanggal & jam foto (DateTimeOriginal) dan lokasi GPS ditanam sebagai EXIF supaya album Excel
+// otomatis mengisi tanggal di bawah foto, dan lokasi foto bisa dicek kalau STA diragukan.
+function buatExif(t, gps) {
+  var A = function (s) { var a = []; for (var i = 0; i < s.length; i++) a.push(s.charCodeAt(i)); return a; };
+  var L16 = function (n) { return [n & 255, (n >> 8) & 255]; };
+  var L32 = function (n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; };
+  var RAT = function (pairs) { var a = []; pairs.forEach(function (p) { a = a.concat(L32(p[0]), L32(p[1])); }); return a; };
+  var dms = function (x) {
+    x = Math.abs(x); var d = Math.floor(x), mf = (x - d) * 60, m = Math.floor(mf), sc = Math.round((mf - m) * 60 * 1000);
+    if (sc >= 60000) { sc -= 60000; m++; } if (m >= 60) { m -= 60; d++; }
+    return RAT([[d, 1], [m, 1], [sc, 1000]]);
+  };
+  var ifd = [[], [], []];
+  ifd[0].push({ tag: 0x0132, type: 2, n: 20, d: A(t) });
+  ifd[0].push({ tag: 0x8769, type: 4, n: 1, ptr: 1 });
+  if (gps) ifd[0].push({ tag: 0x8825, type: 4, n: 1, ptr: 2 });
+  ifd[1].push({ tag: 0x9003, type: 2, n: 20, d: A(t) });
+  ifd[1].push({ tag: 0x9004, type: 2, n: 20, d: A(t) });
+  if (gps) {
+    ifd[2].push({ tag: 0x0000, type: 1, n: 4, d: [2, 3, 0, 0] });
+    ifd[2].push({ tag: 0x0001, type: 2, n: 2, d: A((gps.lat < 0 ? 'S' : 'N') + '\0') });
+    ifd[2].push({ tag: 0x0002, type: 5, n: 3, d: dms(gps.lat) });
+    ifd[2].push({ tag: 0x0003, type: 2, n: 2, d: A((gps.lon < 0 ? 'W' : 'E') + '\0') });
+    ifd[2].push({ tag: 0x0004, type: 5, n: 3, d: dms(gps.lon) });
+    ifd[2].push({ tag: 0x001F, type: 5, n: 1, d: RAT([[Math.round(gps.acc * 10), 10]]) });
+  }
+  var dipakai = gps ? [0, 1, 2] : [0, 1], pos = {}, o = 8;
+  dipakai.forEach(function (k) { pos[k] = o; o += 2 + 12 * ifd[k].length + 4; });
+  var data = [], dataAwal = o, out = [0x49, 0x49, 42, 0, 8, 0, 0, 0];
+  dipakai.forEach(function (k) {
+    out = out.concat(L16(ifd[k].length));
+    ifd[k].forEach(function (e) {
+      out = out.concat(L16(e.tag), L16(e.type), L32(e.n));
+      if (e.ptr) out = out.concat(L32(pos[e.ptr]));
+      else if (e.d.length <= 4) { var v = e.d.slice(); while (v.length < 4) v.push(0); out = out.concat(v); }
+      else { out = out.concat(L32(dataAwal + data.length)); data = data.concat(e.d); if (data.length % 2) data.push(0); }
+    });
+    out = out.concat(L32(0));
+  });
+  var tiff = out.concat(data), seg = [0xFF, 0xE1].concat([((tiff.length + 8) >> 8) & 255, (tiff.length + 8) & 255], [0x45, 0x78, 0x69, 0x66, 0, 0], tiff);
+  return new Uint8Array(seg);
+}
+function tambahExif(blob, d, gps, cb) {
   try {
     var p2 = function (n) { return ('0' + n).slice(-2); };
     var t = d.getFullYear() + ':' + p2(d.getMonth() + 1) + ':' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '\0';
-    var tiff = new ArrayBuffer(128), v = new DataView(tiff), i;
-    v.setUint16(0, 0x4949); v.setUint16(2, 42, true); v.setUint32(4, 8, true);
-    // IFD0: DateTime + penunjuk Exif IFD
-    v.setUint16(8, 2, true);
-    v.setUint16(10, 0x0132, true); v.setUint16(12, 2, true); v.setUint32(14, 20, true); v.setUint32(18, 38, true);
-    v.setUint16(22, 0x8769, true); v.setUint16(24, 4, true); v.setUint32(26, 1, true); v.setUint32(30, 58, true);
-    v.setUint32(34, 0, true);
-    for (i = 0; i < 20; i++) v.setUint8(38 + i, t.charCodeAt(i));
-    // Exif IFD: DateTimeOriginal + DateTimeDigitized
-    v.setUint16(58, 2, true);
-    v.setUint16(60, 0x9003, true); v.setUint16(62, 2, true); v.setUint32(64, 20, true); v.setUint32(68, 88, true);
-    v.setUint16(72, 0x9004, true); v.setUint16(74, 2, true); v.setUint32(76, 20, true); v.setUint32(80, 108, true);
-    v.setUint32(84, 0, true);
-    for (i = 0; i < 20; i++) { v.setUint8(88 + i, t.charCodeAt(i)); v.setUint8(108 + i, t.charCodeAt(i)); }
-    var app1 = new Uint8Array(4 + 6 + 128), hv = new DataView(app1.buffer);
-    hv.setUint16(0, 0xFFE1); hv.setUint16(2, 2 + 6 + 128);
-    app1.set([0x45, 0x78, 0x69, 0x66, 0, 0], 4); app1.set(new Uint8Array(tiff), 10);
+    var app1 = buatExif(t, gps);
     blob.arrayBuffer().then(function (buf) {
       var a = new Uint8Array(buf);
       if (a[0] !== 0xFF || a[1] !== 0xD8) { cb(blob); return; }
@@ -603,7 +729,8 @@ function tambahExif(blob, d, cb) {
   } catch (e) { cb(blob); }
 }
 
-function gambarStempel(g, W, H, baris) {
+// gambar tabel stempel; kembalikan kotaknya {x,y,w,h}. tutup = kotak stempel lama yang harus tertutup (koreksi)
+function gambarStempel(g, W, H, baris, tutup) {
   var fs = Math.max(14, Math.round(Math.min(W, H) * 0.028)), pad = Math.round(fs * 0.45), tinggi = Math.round(fs * 1.55);
   g.font = 'bold ' + fs + 'px Arial, sans-serif';
   var lebarLbl = 0, lebarIsi = 0;
@@ -613,6 +740,15 @@ function gambarStempel(g, W, H, baris) {
   lebarIsi = Math.min(lebarIsi, W * 0.62 - lebarLbl - 4 * pad);
   var tw = Math.round(lebarLbl + lebarIsi + 4 * pad), th = tinggi * baris.length;
   var x0 = Math.round(W * 0.015), y0 = H - th - Math.round(H * 0.02);
+  if (tutup) {
+    // stempel lama ditutup putih penuh dulu, lalu stempel baru dibuat minimal seluas stempel lama
+    g.fillStyle = '#fff'; g.fillRect(tutup.x - 2, tutup.y - 2, tutup.w + 4, tutup.h + 4);
+    var bawah = y0 + th, x1 = Math.max(x0 + tw, tutup.x + tutup.w + 2), y1 = Math.max(bawah, tutup.y + tutup.h + 2);
+    x0 = Math.min(x0, tutup.x - 2); tw = x1 - x0;
+    if (y1 - th > tutup.y - 2) { tinggi = Math.ceil((y1 - (tutup.y - 2)) / baris.length); th = tinggi * baris.length; }
+    y0 = y1 - th;
+    lebarIsi = tw - lebarLbl - 4 * pad;
+  }
   g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(x0, y0, tw, th);
   g.fillStyle = 'rgba(31,95,91,0.95)'; g.fillRect(x0, y0, lebarLbl + 2 * pad, th);
   g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(1, fs / 16); g.textBaseline = 'middle';
@@ -625,6 +761,7 @@ function gambarStempel(g, W, H, baris) {
     g.fillText(t, x0 + lebarLbl + 3 * pad, y + tinggi / 2);
   });
   g.strokeRect(x0, y0, tw, th);
+  return { x: x0, y: y0, w: tw, h: th };
 }
 
 function majuSetelahJepret() {
@@ -688,7 +825,12 @@ function muatAntri() {
       else if (r.blob) { img.src = URL.createObjectURL(r.blob); img.onload = function () { URL.revokeObjectURL(img.src); }; }
       var t = document.createElement('span'); t.style.flex = '1'; t.innerHTML = r.label + '<br><span class="ket">' + new Date(r.id).toLocaleString('id-ID') + '</span>';
       var s = document.createElement('span'); s.className = kls; s.textContent = r.pesan;
-      d.appendChild(img); d.appendChild(t); d.appendChild(s); box.appendChild(d);
+      d.appendChild(img); d.appendChild(t); d.appendChild(s);
+      if (r.status !== 'proses' && (r.blob || r.status === 'ok' || r.status === 'cek')) {
+        var e = document.createElement('button'); e.className = 'edit'; e.innerHTML = '&#9998; Koreksi';
+        e.onclick = function () { mulaiKoreksi(r); }; d.appendChild(e);
+      }
+      box.appendChild(d);
     });
   });
 }
@@ -722,6 +864,7 @@ function prosesKirim(manual) {
           if (j.ok) {
             var cek = /PERLU DICEK/.test(j.hasil);
             r.status = cek ? 'cek' : 'ok'; r.pesan = cek ? 'masuk _Perlu dicek' : 'terkirim';
+            if (j.id) r.driveId = j.id;
             r.blob = null;   // foto sudah di Drive (dan galeri): hapus dari memori aplikasi supaya HP tidak penuh
             if (!cek) nOk++;
             simpanRec(r, function () { muatAntri(); berikut(); });
@@ -750,13 +893,20 @@ $('btnBersih').onclick = function () {
 var STATUS = null;
 try { STATUS = JSON.parse(LS.getItem('kwtStatus') || 'null'); } catch (e) {}
 $('kItem').onchange = gambarKurang; $('kSisi').onchange = gambarKurang;
+function muatStatus(cb) {
+  panggil({ aksi: 'status' }, function (j) {
+    if (j.ok) {
+      STATUS = { waktu: Date.now(), folder: j.folder }; CACHE_URAI = {};
+      try { LS.setItem('kwtStatus', JSON.stringify(STATUS)); } catch (e) {}
+    }
+    cb(j);
+  });
+}
 $('btnMuatStatus').onclick = function () {
   $('btnMuatStatus').disabled = true; $('waktuStatus').textContent = 'memuat dari Drive...';
-  panggil({ aksi: 'status' }, function (j) {
+  muatStatus(function (j) {
     $('btnMuatStatus').disabled = false;
     if (!j.ok) { $('waktuStatus').textContent = 'Gagal: ' + j.pesan; return; }
-    STATUS = { waktu: Date.now(), folder: j.folder };
-    try { LS.setItem('kwtStatus', JSON.stringify(STATUS)); } catch (e) {}
     gambarKurang();
   });
 };
@@ -816,11 +966,28 @@ function adaDi(folder, nama) {
     daftar = daftar.concat(isiFolder(k));
   });
   if (daftar.some(function (e) { return cocok(e, tgt); })) return 'ada';
-  var hp = CACHE_REC.some(function (r) {
-    if (r.status === 'ok' || (r.folder !== folder)) return false;
-    return cocok(uraiNama(r.nama, sisiF), tgt);
+  // foto dari HP ini: yang sudah terkirim dihitung 'ada' (data Drive di HP bisa belum diperbarui), sisanya 'HP'
+  var hasilHp = '';
+  CACHE_REC.some(function (r) {
+    if (r.folder !== folder || !cocok(uraiNama(r.nama, sisiF), tgt)) return false;
+    hasilHp = r.status === 'ok' ? 'ada' : 'HP'; return r.status === 'ok';
   });
-  return hp ? 'HP' : '';
+  return hasilHp;
+}
+function kolomItem(j) { return j === 'FE' ? ['L', 'CL', 'R'] : j === 'TT' ? ['1', '2', '3'] : ['0%', '50%', '100%']; }
+// status 1 kotak foto: 'ada' (Drive) / 'salin' (dari item lain) / 'HP' (belum terkirim) / '' (belum ada)
+function statusSel(it, sisi, sta, idx) {
+  var j = it[2], k = kolomItem(j)[idx], kode = kodeItem(it);
+  var folder = j === 'LR' ? it[1] + ' ' + sisi : it[1];
+  var st = adaDi(folder, j === 'FE' ? sta + ' ' + k : sta + ' ' + sisi + ' ' + k);
+  if (!st && j === 'TT') st = adaDi(folder, sta + ' ' + k);
+  if (!st && j === 'LR' && SALIN[kode] && SALIN[kode][idx]) {
+    SALIN[kode][idx].some(function (s) {
+      var hasil = s[0] === 'FE' ? adaDi('0% Field Engineering', sta + ' ' + sisi) : adaDi(namaFolderLR(s[0], sisi), sta + ' ' + sisi + ' ' + ['0%', '50%', '100%'][s[1]]);
+      if (hasil) { st = 'salin'; return true; } return false;
+    });
+  }
+  return st;
 }
 function namaFolderLR(kode, sisi) { for (var i = 0; i < ITEMS.length; i++) if (kodeItem(ITEMS[i]) === kode) return ITEMS[i][1] + ' ' + sisi; return ''; }
 function gambarKurang() {
@@ -840,18 +1007,7 @@ function gambarKurang() {
         var hd = document.createElement('div'); hd.style.cssText = 'background:#E3F1EF;color:#1F5F5B;font-weight:800;padding:6px 8px;border-radius:6px;margin-top:6px';
         hd.textContent = sg; hd.id = 'seg-' + sg.slice(-1); box.appendChild(hd);
       }
-      var sel = kol.map(function (k, idx) {
-        var nama = j === 'FE' ? sta + ' ' + k[0] : j === 'TT' ? sta + ' ' + sisi + ' ' + k[0] : sta + ' ' + sisi + ' ' + k[0];
-        var st = adaDi(folder, nama);
-        if (!st && j === 'TT') st = adaDi(folder, sta + ' ' + k[0]);
-        if (!st && j === 'LR' && SALIN[kode] && SALIN[kode][idx]) {
-          SALIN[kode][idx].some(function (s) {
-            var hasil = s[0] === 'FE' ? adaDi('0% Field Engineering', sta + ' ' + sisi) : adaDi(namaFolderLR(s[0], sisi), sta + ' ' + sisi + ' ' + ['0%', '50%', '100%'][s[1]]);
-            if (hasil) { st = 'salin'; return true; } return false;
-          });
-        }
-        return [k[1], st];
-      });
+      var sel = kol.map(function (k, idx) { return [k[1], statusSel(it, sisi, sta, idx)]; });
       var lengkap = sel.every(function (s) { return s[1]; });
       if (lengkap) nLengkap++; else nKurang++;
       perSeg[sg][0]++; if (lengkap) perSeg[sg][1]++;
@@ -870,6 +1026,392 @@ function gambarKurang() {
       }).join('');
   });
 }
+
+// ======================= KOREKSI STEMPEL =======================
+// Untuk foto yang terlanjur salah pilih STA / pekerjaan / sisi / kondisi dan tidak bisa difoto ulang.
+// Stempel lama ditutup & diganti; tanggal & GPS asli tetap. Kalau foto sudah di Drive, foto lama
+// TIDAK dihapus: dipindah ke "_Arsip foto lama/Koreksi" dan alasan koreksi dicatat di log.
+var KOREKSI = null, koreksiUrl = null;
+function mulaiKoreksi(r) {
+  KOREKSI = { rec: r, pilihLama: JSON.parse(JSON.stringify(pilih)) };
+  var m = r.meta;
+  pilih.item = m.item; if (m.sta && m.sta !== '00+000') pilih.sta = m.sta; if (m.sisi && m.sisi !== '-') pilih.sisi = m.sisi;
+  pilih.kondisi = m.kondisi; if (m.ket) pilih.ket = m.ket;
+  if (STA.indexOf(pilih.sta) < 0) { STA.push(pilih.sta); isiDaftarSta(); }
+  document.body.classList.add('koreksi');
+  $('btnJepret').innerHTML = 'SIMPAN<br>KOREKSI';
+  $('koreksiTeks').textContent = '✎ KOREKSI: ' + r.nama + '. Ubah pilihan yang salah, lalu tekan SIMPAN KOREKSI.';
+  $('koreksiBar').classList.remove('sembunyi');
+  var img = $('koreksiImg'); img.classList.remove('sembunyi');
+  if (koreksiUrl) { URL.revokeObjectURL(koreksiUrl); koreksiUrl = null; }
+  if (r.blob) { koreksiUrl = URL.createObjectURL(r.blob); img.src = koreksiUrl; } else img.src = r.thumb || '';
+  aturPanel(); tampil('lyrKamera'); $('btnJepret').disabled = false;
+}
+function selesaiKoreksi() {
+  if (!KOREKSI) return;
+  pilih = KOREKSI.pilihLama; KOREKSI = null;
+  document.body.classList.remove('koreksi'); $('btnJepret').innerHTML = 'JEPRET';
+  $('koreksiBar').classList.add('sembunyi'); $('koreksiImg').classList.add('sembunyi'); $('koreksiImg').removeAttribute('src');
+  if (koreksiUrl) { URL.revokeObjectURL(koreksiUrl); koreksiUrl = null; }
+  aturPanel(); cekArah();
+}
+$('koreksiBatal').onclick = function (ev) { ev.stopPropagation(); selesaiKoreksi(); toast('Koreksi dibatalkan'); };
+function base64KeBlob(b64) { var bin = atob(b64), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: 'image/jpeg' }); }
+function simpanKoreksi() {
+  var r = KOREKSI.rec, mLama = r.meta, it = itemAktif(), j = it[2];
+  var mBaru = JSON.parse(JSON.stringify(mLama));
+  mBaru.item = it[0]; mBaru.sta = j === 'PENDUKUNG' ? '00+000' : pilih.sta; mBaru.sisi = j === 'PENDUKUNG' ? '-' : pilih.sisi;
+  mBaru.kondisi = pilih.kondisi; mBaru.ket = j === 'PENDUKUNG' ? pilih.ket : '';
+  delete mBaru.koreksi;
+  if (mBaru.item === mLama.item && mBaru.sta === mLama.sta && mBaru.sisi === mLama.sisi && mBaru.kondisi === mLama.kondisi && (mBaru.ket || '') === (mLama.ket || '')) {
+    toast('Belum ada yang diubah'); return;
+  }
+  var namaBaru = namaFile(), lamaTeks = r.nama + ' (' + mLama.item.split(' ')[0] + ')', baruTeks = namaBaru + ' (' + it[0].split(' ')[0] + ')';
+  var terkirim = !r.blob || r.status === 'ok' || r.status === 'cek';
+  if (terkirim && j !== 'PENDUKUNG' && adaDi(j === 'LR' ? it[1] + ' ' + pilih.sisi : it[1], namaBaru) === 'ada' &&
+      !confirm('Di Drive sudah ada foto ' + namaBaru + ' untuk pekerjaan ini.\nFoto itu akan dipindah ke arsip dan diganti foto ini. Lanjut?')) return;
+  var alasan = prompt('Koreksi ' + lamaTeks + '  →  ' + baruTeks + '\n\nTulis alasan koreksi (wajib, tercatat di log):', 'salah pilih STA');
+  if (alasan === null) return;
+  alasan = alasan.trim(); if (alasan.length < 3) { toast('Alasan wajib diisi'); return; }
+  if (terkirim && navigator.onLine === false) { toast('Foto ini sudah di Drive: koreksi perlu sinyal.', 3500); return; }
+  $('btnJepret').disabled = true; toast(terkirim ? 'Mengambil foto dari Drive...' : 'Memproses...', 6000);
+  var lanjut = function (blobAsli, idDrive) {
+    stempelUlang(blobAsli, mLama, mBaru, it, function (blobBaru, thumb, kotak) {
+      mBaru.stempel = kotak;
+      var label = it[1] + ' ' + namaBaru, folder = it[1] + (j === 'LR' ? ' ' + pilih.sisi : '');
+      var akhiri = function (pesan, status) {
+        r.meta = mBaru; r.label = label; r.folder = folder; r.nama = namaBaru; r.thumb = thumb;
+        if (status) r.status = status; r.pesan = pesan;
+        if (SET.galeri) simpanKeGaleri(blobBaru, label);
+        simpanRec(r, function () { muatAntri(); $('btnJepret').disabled = false; selesaiKoreksi(); toast('✅ Dikoreksi: ' + namaBaru, 3000); perbaruiTarget(false); });
+      };
+      if (!terkirim) {                       // belum di Drive: cukup ganti di HP, dikirim seperti biasa
+        mBaru.koreksi = 'semula ' + r.nama + ' (' + mLama.item + ') | alasan: ' + alasan;
+        r.blob = blobBaru; akhiri('dikoreksi, belum dikirim');
+        if (SET.otomatis) setTimeout(function () { prosesKirim(); }, 500);
+        return;
+      }
+      blobKeBase64(blobBaru, function (b64) {
+        panggil({ aksi: 'koreksi', idLama: idDrive, namaLama: r.nama, foto: b64, meta: mBaru, metaLama: mLama, alasan: alasan }, function (jw) {
+          if (!jw.ok) { $('btnJepret').disabled = false; toast('Koreksi gagal: ' + jw.pesan + (/aksi tidak dikenal/.test(jw.pesan) ? ' (script Drive belum diperbarui)' : ''), 4000); return; }
+          r.driveId = jw.id; var cek = /PERLU DICEK/.test(jw.hasil);
+          akhiri(cek ? 'dikoreksi → _Perlu dicek' : 'dikoreksi ✓', cek ? 'cek' : 'ok');
+        });
+      });
+    });
+  };
+  if (!terkirim) { lanjut(r.blob, null); return; }
+  panggil({ aksi: 'ambil', id: r.driveId || '', meta: mLama, nama: r.nama }, function (jw) {
+    if (!jw.ok) { $('btnJepret').disabled = false; toast('Tidak bisa mengambil foto: ' + jw.pesan + (/aksi tidak dikenal/.test(jw.pesan) ? ' (script Drive belum diperbarui)' : ''), 4000); return; }
+    lanjut(base64KeBlob(jw.foto), jw.id);
+  });
+}
+// tutup stempel lama dengan stempel baru; tanggal & GPS asli ditanam lagi di EXIF
+function stempelUlang(blob, mLama, mBaru, it, cb) {
+  createImageBitmap(blob).then(function (bmp) {
+    var W = bmp.width, H = bmp.height, c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d'); g.drawImage(bmp, 0, 0); bmp.close();
+    var itLama = itemDari(mLama.item) || it;
+    var kotakLama = mLama.stempel;
+    if (!kotakLama) {                        // foto lama tanpa catatan kotak: ukur ulang dari isi stempel lama
+      var c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+      kotakLama = gambarStempel(c2.getContext('2d'), W, H, barisStempel(mLama, itLama));
+    }
+    var kotak = gambarStempel(g, W, H, barisStempel(mBaru, it), kotakLama);
+    var tc = document.createElement('canvas'); tc.width = 160; tc.height = 120; tc.getContext('2d').drawImage(c, 0, 0, 160, 120);
+    var thumb = tc.toDataURL('image/jpeg', 0.6);
+    var gps = mLama.lat ? { lat: mLama.lat, lon: mLama.lon, acc: mLama.akurasi || 10 } : null;
+    c.toBlob(function (mentah) { tambahExif(mentah, new Date(mLama.waktu), gps, function (b) { cb(b, thumb, kotak); }); }, 'image/jpeg', 0.92);
+  }).catch(function () { $('btnJepret').disabled = false; toast('Foto tidak bisa dibaca', 3000); });
+}
+
+// ======================= GPS: STA DARI PATOK =======================
+// Patok = titik STA yang ditandai sekali di lapangan (tiap +/-100 m). Posisi HP diproyeksikan ke garis
+// antar-patok -> perkiraan STA. Hanya PERINGATAN: STA tetap dipilih tim dari patok cat di lapangan.
+var PATOK = {};      // { meter: [lat, lon, akurasi, waktu, belumTerkirim] }
+try { PATOK = JSON.parse(LS.getItem('kwtPatok') || '{}'); } catch (e) {}
+if (SET.gps === undefined) SET.gps = true;
+var GPS = null, gpsId = null, GPS_MATI = '', gpsUlang = null, notifMati = 0;
+function simpanPatokLokal() { try { LS.setItem('kwtPatok', JSON.stringify(PATOK)); } catch (e) {} }
+function teksSta(m) { m = Math.round(m); return Math.floor(m / 1000) + '+' + ('00' + (m % 1000)).slice(-3); }
+function gpsMulai() {
+  if (!SET.gps || gpsId !== null || !navigator.geolocation) return;
+  gpsId = navigator.geolocation.watchPosition(function (p) {
+    if (GPS_MATI) { GPS_MATI = ''; toast('\u2705 Lokasi aktif'); }
+    GPS = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
+    gambarGps(); gambarPkAkurasi(); if (PK_KUMPUL) PK_KUMPUL.push(GPS);
+  }, function (e) {
+    // 1 = izin ditolak, 2 = lokasi HP dimatikan / tidak tersedia, 3 = belum dapat sinyal
+    if (e.code === 3 && GPS_MATI !== 'mati') return;          // masih mencari: biarkan watch jalan
+    if (e.code === 2 && GPS && Date.now() - GPS.t < 15000) return;   // gangguan sesaat sesudah dapat posisi: abaikan
+    GPS_MATI = e.code === 1 ? 'izin' : 'mati'; GPS = null;
+    gambarGps(); gambarPkAkurasi(); ingatkanLokasi();
+    if (e.code === 2) {                                        // coba lagi tiap 8 dtk sampai lokasi dinyalakan
+      if (gpsId !== null) { navigator.geolocation.clearWatch(gpsId); gpsId = null; }
+      clearTimeout(gpsUlang); gpsUlang = setTimeout(function () {
+        if (!document.hidden && ($('lyrKamera').classList.contains('aktif') || $('lyrPatok').classList.contains('aktif'))) gpsMulai();
+      }, 8000);
+    }
+  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+}
+function gpsBerhenti() { clearTimeout(gpsUlang); if (gpsId !== null) { navigator.geolocation.clearWatch(gpsId); gpsId = null; } }
+// penjaga: kalau 15 dtk tidak ada posisi baru (HP diam / pembacaan macet), minta posisi baru
+setInterval(function () {
+  if (gpsId === null || document.hidden || GPS_MATI) return;
+  if (GPS && Date.now() - GPS.t > 15000) { navigator.geolocation.clearWatch(gpsId); gpsId = null; gpsMulai(); }
+}, 5000);
+// pengingat kalau lokasi HP mati: muncul saat aplikasi dibuka & tiap 5 menit selama masih mati (tidak tiap detik)
+function ingatkanLokasi(paksa) {
+  if (!SET.gps || !GPS_MATI || jenis() === 'PENDUKUNG') return;
+  if (!paksa && Date.now() - notifMati < 300000) return;
+  notifMati = Date.now();
+  toast(GPS_MATI === 'izin' ? '\u26A0 Izin Lokasi untuk aplikasi ini ditolak. Buka pengaturan situs di Chrome \u203A Lokasi \u203A Izinkan.'
+                            : '\u26A0 Lokasi HP mati. Nyalakan Lokasi di bar atas supaya STA bisa dicek.', 5000);
+  if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+}
+function gpsSegar() { return (SET.gps && GPS && Date.now() - GPS.t < 20000) ? GPS : null; }
+function daftarPatok() {
+  return Object.keys(PATOK).map(function (k) { return { m: +k, lat: PATOK[k][0], lon: PATOK[k][1] }; }).sort(function (a, b) { return a.m - b.m; });
+}
+function staDariGps(g) {
+  var P = daftarPatok(); if (!g || P.length < 2) return null;
+  var lat0 = P[0].lat, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+  var xy = function (lat, lon) { return [(lon - P[0].lon) * kx, (lat - lat0) * ky]; };
+  var q = xy(g.lat, g.lon), best = null;
+  for (var i = 0; i < P.length - 1; i++) {
+    var a = xy(P[i].lat, P[i].lon), b = xy(P[i + 1].lat, P[i + 1].lon);
+    var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (!L2) continue;
+    var t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2, L = Math.sqrt(L2);
+    var tMin = i === 0 ? -150 / L : 0, tMax = i === P.length - 2 ? 1 + 150 / L : 1;   // ujung: boleh lewat <= 150 m
+    if (t < tMin - 1e-9 && i === 0) continue;                 // lebih dari 150 m sebelum patok pertama: tidak ditebak
+    if (t > tMax + 1e-9 && i === P.length - 2) continue;      // lebih dari 150 m sesudah patok terakhir
+    t = Math.max(tMin, Math.min(tMax, t));
+    var px = a[0] + t * dx, py = a[1] + t * dy, d = Math.hypot(q[0] - px, q[1] - py);
+    if (!best || d < best.jarak) best = { m: P[i].m + t * (P[i + 1].m - P[i].m), jarak: d };
+  }
+  if (!best || best.jarak > 60) return null;          // lebih dari 60 m dari jalan: tidak dipakai
+  return best;
+}
+// dipakai saat JEPRET: hanya kalau GPS cukup akurat & item per-STA biasa
+function cekGps() {
+  var j = jenis(), g = gpsSegar();
+  if (!g || g.acc > 20 || j === 'PENDUKUNG' || j === 'SPOT') return null;
+  var e = staDariGps(g); if (!e) return null;
+  return { m: e.m, acc: g.acc, selisih: Math.abs(e.m - staKeMeter(pilih.sta)) };
+}
+function staGridTerdekat(m) { var best = null, d = 1e9; staGrid().forEach(function (s) { var x = Math.abs(staKeMeter(s) - m); if (x < d) { d = x; best = s; } }); return best; }
+function gambarGps() {
+  if (!PATOK) return;                 // dipanggil saat awal muat, sebelum data patok dibaca
+  var bar = $('gpsBar'), j = jenis();
+  if (!SET.gps || j === 'PENDUKUNG') { bar.classList.add('sembunyi'); return; }
+  bar.classList.remove('sembunyi'); $('gpsPakai').classList.add('sembunyi');
+  var g = gpsSegar(), np = Object.keys(PATOK).length;
+  if (GPS_MATI) {
+    bar.className = 'bar merah';
+    $('gpsTeks').textContent = GPS_MATI === 'izin' ? '\u26A0 Lokasi tidak diizinkan untuk aplikasi ini (ketuk untuk cara mengaktifkan)'
+                                                   : '\u26A0 LOKASI HP MATI \u2014 nyalakan Lokasi di bar atas';
+    return;
+  }
+  if (np < 2) { bar.className = 'bar'; $('gpsTeks').textContent = '📍 GPS siap. Tandai patok STA dulu (Setelan › Patok) supaya STA bisa dicek'; return; }
+  if (!g) { bar.className = 'bar'; $('gpsTeks').textContent = '📍 mencari sinyal GPS...'; return; }
+  var e = staDariGps(g);
+  if (!e) { bar.className = 'bar'; $('gpsTeks').textContent = '📍 ±' + Math.round(g.acc) + ' m · di luar jangkauan patok (tambah patok di sekitar sini)'; return; }
+  var sel = Math.abs(e.m - staKeMeter(pilih.sta)), lemah = g.acc > 20;
+  var kls = lemah ? '' : sel <= 15 ? 'hijau' : sel <= 30 ? 'kuning' : 'merah';
+  bar.className = 'bar ' + kls;
+  $('gpsTeks').textContent = '📍 GPS ≈ ' + teksSta(e.m) + ' (±' + Math.round(g.acc) + ' m)' +
+    (lemah ? ' · sinyal lemah, cek patok' : sel <= 15 ? ' · cocok ✓' : ' · beda ' + Math.round(sel) + ' m dari ' + pilih.sta);
+  var usul = staGridTerdekat(e.m);
+  if (!lemah && sel > 15 && usul && usul !== pilih.sta && j !== 'SPOT') { $('gpsPakai').textContent = 'pakai ' + usul; $('gpsPakai').classList.remove('sembunyi'); $('gpsPakai').dataset.sta = usul; }
+}
+$('gpsPakai').onclick = function (ev) { ev.stopPropagation(); pilih.sta = this.dataset.sta; $('sta').value = pilih.sta; segarkan(); toast('STA diganti ke ' + pilih.sta + ' (pastikan sesuai patok)'); };
+$('gpsBar').onclick = function () { if (GPS_MATI) { ingatkanLokasi(true); return; } if (Object.keys(PATOK).length < 2) bukaPatok(); };
+
+// ---- layar patok ----
+var PK_KUMPUL = null;
+function bukaPatok() { isiPkSta(); gambarPatok(); tampil('lyrPatok'); sinkronPatok(false); }
+$('btnPatok').onclick = bukaPatok;
+function isiPkSta() {
+  var sel = $('pkSta'), lama = sel.value; sel.innerHTML = '';
+  staGrid().forEach(function (s) { var m = staKeMeter(s); sel.add(new Option(s + (PATOK[m] ? '  ✓ sudah' : (m % 100 === 0 ? '  ← disarankan' : '')), s)); });
+  var saran = staGrid().filter(function (s) { var m = staKeMeter(s); return m % 100 === 0 && !PATOK[m]; })[0];
+  sel.value = lama && !PATOK[staKeMeter(lama)] ? lama : (saran || staGrid()[0]);
+}
+function gambarPkAkurasi() {
+  if (!$('lyrPatok').classList.contains('aktif')) return;
+  var g = gpsSegar(), el = $('pkAkurasi');
+  if (!g) { el.textContent = GPS_MATI ? 'Lokasi HP MATI \u2014 nyalakan dulu' : 'GPS: menunggu...'; el.style.color = GPS_MATI ? '#b91c1c' : '#6b7280'; return; }
+  el.textContent = 'Akurasi ±' + Math.round(g.acc) + ' m';
+  el.style.color = g.acc <= 8 ? '#15803d' : g.acc <= 15 ? '#b45309' : '#b91c1c';
+}
+$('btnPkTandai').onclick = function () {
+  var sta = $('pkSta').value, m = staKeMeter(sta);
+  if (!gpsSegar()) { toast('GPS belum dapat sinyal. Tunggu sebentar di tempat terbuka.', 3000); return; }
+  var tombol = this; tombol.disabled = true; PK_KUMPUL = [GPS]; var detik = 10;
+  $('pkInfo').textContent = 'Diam di patok ' + sta + '... ' + detik + ' dtk';
+  var iv = setInterval(function () {
+    detik--; $('pkInfo').textContent = 'Diam di patok ' + sta + '... ' + detik + ' dtk';
+    var gS = gpsSegar(); if (gS && PK_KUMPUL.indexOf(gS) < 0) PK_KUMPUL.push(gS);   // HP diam: posisi tidak selalu dikirim ulang
+    if (detik > 0) return;
+    clearInterval(iv); tombol.disabled = false;
+    var bagus = PK_KUMPUL.filter(function (g) { return g.acc <= 20; }); PK_KUMPUL = null;
+    if (!bagus.length) { $('pkInfo').textContent = '❌ Akurasi masih jelek (> 20 m). Pindah ke tempat terbuka lalu ulangi.'; return; }
+    var sw = 0, la = 0, lo = 0, ac = 1e9;
+    bagus.forEach(function (g) { var w = 1 / (g.acc * g.acc); sw += w; la += g.lat * w; lo += g.lon * w; ac = Math.min(ac, g.acc); });
+    PATOK[m] = [+(la / sw).toFixed(7), +(lo / sw).toFixed(7), Math.round(ac * 10) / 10, Date.now(), 1];
+    simpanPatokLokal();
+    $('pkInfo').textContent = '✅ Patok ' + sta + ' tersimpan (±' + Math.round(ac) + ' m, ' + bagus.length + ' bacaan).';
+    isiPkSta(); gambarPatok(); sinkronPatok(false);
+  }, 1000);
+};
+function gambarPatok() {
+  var P = daftarPatok(), box = $('pkDaftar'); box.innerHTML = '';
+  var tunda = Object.keys(PATOK).filter(function (k) { return PATOK[k][4]; }).length;
+  $('pkRingkas').textContent = P.length + ' patok' + (P.length < 2 ? ' (minimal 2 supaya cek STA jalan)' : '') + (tunda ? ' · ' + tunda + ' belum terkirim ke Drive' : '');
+  P.forEach(function (p) {
+    var d = document.createElement('div'), v = PATOK[p.m];
+    d.innerHTML = '<span><b>' + teksSta(p.m) + '</b> <span class="ket">±' + Math.round(v[2]) + ' m' + (v[4] ? ' · di HP' : '') + '</span></span>';
+    var h = document.createElement('button'); h.className = 'kecil'; h.style.cssText = 'background:#fff;color:#b91c1c;border-color:#fca5a5'; h.textContent = 'hapus';
+    h.onclick = function () {
+      if (!confirm('Hapus patok ' + teksSta(p.m) + ' (untuk semua HP)?')) return;
+      panggil({ aksi: 'patok', hapus: p.m }, function (j) {
+        if (!j.ok) { toast('Perlu sinyal untuk menghapus: ' + j.pesan, 3000); return; }
+        delete PATOK[p.m]; gabungPatok(j.patok); isiPkSta(); gambarPatok();
+      });
+    };
+    d.appendChild(h); box.appendChild(d);
+  });
+}
+function gabungPatok(server) {
+  var baru = {};
+  Object.keys(server || {}).forEach(function (k) { baru[k] = server[k].slice(0, 4); });
+  Object.keys(PATOK).forEach(function (k) { if (PATOK[k][4]) baru[k] = PATOK[k]; });   // yang belum terkirim tetap dipakai
+  PATOK = baru; simpanPatokLokal(); gambarGps();
+}
+var sedangSinkron = false;
+function sinkronPatok(manual) {
+  if (sedangSinkron || !SET.kode) return; sedangSinkron = true;
+  var kirim = Object.keys(PATOK).filter(function (k) { return PATOK[k][4]; });
+  (function berikut() {
+    if (kirim.length) {
+      var k = kirim.shift(), v = PATOK[k];
+      panggil({ aksi: 'patok', tambah: { m: +k, lat: v[0], lon: v[1], acc: v[2] } }, function (j) {
+        if (!j.ok) { sedangSinkron = false; if (manual) toast(/aksi tidak dikenal/.test(j.pesan) ? 'Script di Drive belum diperbarui (versi baru).' : 'Belum terkirim: ' + j.pesan, 3500); gambarPatok(); return; }
+        if (PATOK[k]) PATOK[k][4] = 0; gabungPatok(j.patok); berikut();
+      });
+    } else {
+      panggil({ aksi: 'patok' }, function (j) {
+        sedangSinkron = false;
+        if (j.ok) { gabungPatok(j.patok); if (manual) toast('Patok tersinkron: ' + Object.keys(PATOK).length + ' titik'); }
+        else if (manual) toast(/aksi tidak dikenal/.test(j.pesan) ? 'Script di Drive belum diperbarui (versi baru).' : 'Gagal: ' + j.pesan, 3500);
+        if ($('lyrPatok').classList.contains('aktif')) { isiPkSta(); gambarPatok(); }
+      });
+    }
+  })();
+}
+$('btnPkSinkron').onclick = function () { sinkronPatok(true); };
+$('sGps').checked = SET.gps !== false;
+$('sGps').onchange = function () { SET.gps = this.checked; tulisSet(SET); if (SET.gps) gpsMulai(); else { gpsBerhenti(); GPS = null; } gambarGps(); };
+setTimeout(function () { sinkronPatok(false); }, 3000);
+
+// ======================= TARGET HARI INI =======================
+// Target = item + sisi + rentang STA + foto yang wajib ada. Sisa foto dihitung seperti "Cek kurang"
+// (Drive + foto di HP yang belum terkirim), tampil di layar kamera dan berkurang setiap jepret.
+function hariIni() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+if (!SET.target) SET.target = [];
+function itemDari(nama) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i][0] === nama) return ITEMS[i]; return null; }
+ITEMS.forEach(function (it) { if (it[2] !== 'PENDUKUNG' && it[2] !== 'SPOT') $('tItem').add(new Option(it[0], it[0])); });
+function isiTargetForm() {
+  var it = itemDari($('tItem').value), j = it[2], kol = kolomItem(j);
+  $('tBarisSisi').classList.toggle('sembunyi', j === 'FE');
+  var lamaD = $('tDari').value, lamaS = $('tSampai').value;
+  $('tDari').innerHTML = ''; $('tSampai').innerHTML = '';
+  staGrid().forEach(function (s) { $('tDari').add(new Option(s, s)); $('tSampai').add(new Option(s, s)); });
+  $('tDari').value = lamaD || pilih.sta; $('tSampai').value = lamaS || pilih.sta;
+  if (!$('tDari').value) $('tDari').selectedIndex = 0; if (!$('tSampai').value) $('tSampai').selectedIndex = 0;
+  $('tKol').innerHTML = kol.map(function (k, i) { return '<label><input type="checkbox" value="' + i + '"' + (j === 'FE' || i > 0 ? ' checked' : '') + '> ' + k + '</label>'; }).join('');
+}
+$('tItem').onchange = isiTargetForm;
+$('btnTgtTambah').onclick = function () {
+  var it = itemDari($('tItem').value), kol = [].map.call($('tKol').querySelectorAll('input:checked'), function (x) { return +x.value; });
+  if (!kol.length) { toast('Centang minimal 1 foto'); return; }
+  var a = staKeMeter($('tDari').value), b = staKeMeter($('tSampai').value);
+  SET.target.push({ id: Date.now(), item: it[0], sisi: it[2] === 'FE' ? 'L' : $('tSisi').value, dari: Math.min(a, b), sampai: Math.max(a, b), kol: kol, tgl: hariIni() });
+  tulisSet(SET); gambarTarget(); perbaruiTarget(false); toast('Target ditambahkan');
+};
+// daftar foto yang belum ada untuk 1 target: [{it, sta, sisi, idx}]
+function sisaTarget(t) {
+  var it = itemDari(t.item); if (!it) return [];
+  var j = it[2], sisiList = j === 'FE' ? [''] : t.sisi === 'LR' ? ['L', 'R'] : [t.sisi], out = [];
+  staGrid().forEach(function (sta) {
+    var m = staKeMeter(sta); if (m < t.dari || m > t.sampai) return;
+    sisiList.forEach(function (sisi) {
+      t.kol.forEach(function (idx) { if (!statusSel(it, sisi || 'L', sta, idx)) out.push({ it: it, sta: sta, sisi: sisi, idx: idx }); });
+    });
+  });
+  return out;
+}
+function teksSisa(x) { var k = kolomItem(x.it[2])[x.idx]; return x.sta + (x.sisi ? ' ' + x.sisi : '') + ' ' + k; }
+function keKamera(x) {
+  var j = x.it[2]; pilih.item = x.it[0]; pilih.sta = x.sta;
+  if (j === 'FE') pilih.sisi = kolomItem(j)[x.idx];
+  else { pilih.sisi = x.sisi; pilih.kondisi = j === 'TT' ? ['Foto 1 - kondisi sebelum ditutup', 'Foto 2 - pengukuran', 'Foto 3 - diperiksa pengawas'][x.idx] : kolomItem(j)[x.idx]; }
+  aturPanel(); tampil('lyrKamera'); toast('Siap foto ' + teksSisa(x));
+}
+function namaSingkat(it) { return it[1].replace(/^[0-9.()a-z]+ /i, ''); }
+function gambarTarget() {
+  semuaRec(function (list) {
+    CACHE_REC = list;
+    var box = $('daftarTarget'); box.innerHTML = '';
+    $('tgtWaktu').textContent = STATUS ? 'Data Drive per ' + new Date(STATUS.waktu).toLocaleString('id-ID') + ' (foto di HP ikut dihitung)' : 'Data Drive belum dimuat; hanya foto di HP yang dihitung.';
+    if (!SET.target.length) { box.innerHTML = '<div class="ket" style="margin-bottom:10px">Belum ada target. Tambahkan di bawah.</div>'; return; }
+    SET.target.forEach(function (t) {
+      var it = itemDari(t.item); if (!it) return;
+      var sisa = sisaTarget(t), total = 0;
+      staGrid().forEach(function (s) { var m = staKeMeter(s); if (m >= t.dari && m <= t.sampai) total += t.kol.length * (it[2] !== 'FE' && t.sisi === 'LR' ? 2 : 1); });
+      var d = document.createElement('div'); d.className = 'tgt';
+      var lama = t.tgl !== hariIni() ? ' <span class="gagal">(dari ' + t.tgl.slice(8) + '-' + t.tgl.slice(5, 7) + ')</span>' : '';
+      d.innerHTML = '<div class="jdl"><span>' + namaSingkat(it) + (it[2] === 'FE' ? '' : ' · ' + (t.sisi === 'LR' ? 'L & R' : t.sisi)) + ' · ' + teksSta(t.dari) + ' – ' + teksSta(t.sampai) + lama +
+        '<br><span class="' + (sisa.length ? 'gagal' : 'ok') + '">' + (sisa.length ? 'kurang ' + sisa.length + ' dari ' + total + ' foto' : '✓ lengkap (' + total + ' foto)') + '</span></span></div>';
+      var hps = document.createElement('button'); hps.innerHTML = '&#10005;'; hps.title = 'hapus target';
+      hps.onclick = function () { SET.target = SET.target.filter(function (x) { return x.id !== t.id; }); tulisSet(SET); gambarTarget(); perbaruiTarget(false); };
+      d.firstChild.appendChild(hps);
+      if (sisa.length) {
+        var w = document.createElement('div'); w.className = 'sisa';
+        sisa.slice(0, 60).forEach(function (x) { var c = document.createElement('span'); c.textContent = teksSisa(x); c.onclick = function () { keKamera(x); }; w.appendChild(c); });
+        if (sisa.length > 60) w.appendChild(document.createTextNode(' ... +' + (sisa.length - 60)));
+        d.appendChild(w);
+      }
+      box.appendChild(d);
+    });
+  });
+}
+var SISA_SEBELUM = null;
+function perbaruiTarget(habisJepret, baruBuka) {
+  if (!SET.target.length) { $('targetBar').classList.add('sembunyi'); SISA_SEBELUM = null; return; }
+  semuaRec(function (list) {
+    CACHE_REC = list;
+    var semua = []; SET.target.forEach(function (t) { semua = semua.concat(sisaTarget(t)); });
+    var bar = $('targetBar'); bar.classList.remove('sembunyi');
+    var jam = new Date().getHours(), adaLama = SET.target.some(function (t) { return t.tgl !== hariIni(); });
+    if (!semua.length) { bar.className = 'bar selesai'; $('targetTeks').textContent = '🎯 Target lengkap ✓ Semua foto target sudah ada'; }
+    else {
+      bar.className = 'bar' + (jam >= 15 || adaLama ? ' telat' : '');
+      $('targetTeks').textContent = '🎯 Target kurang ' + semua.length + ' foto · berikutnya ' + teksSisa(semua[0]);
+    }
+    if (habisJepret && SISA_SEBELUM !== null && semua.length < SISA_SEBELUM) toast(semua.length ? 'Sisa target: ' + semua.length + ' foto' : '🎉 Target hari ini lengkap!', 2500);
+    if (baruBuka && semua.length && (jam >= 15 || adaLama)) toast('⚠ Target masih kurang ' + semua.length + ' foto. Lengkapi sebelum pulang.', 4000);
+    SISA_SEBELUM = semua.length;
+  });
+}
+$('targetBar').onclick = function () { bukaTarget(); };
+function bukaTarget() { var adaOpsi = [].some.call($('tItem').options, function (o) { return o.value === pilih.item; }); $('tItem').value = adaOpsi ? pilih.item : $('tItem').options[0].value; isiTargetForm(); gambarTarget(); tampil('lyrTarget'); }
+$('btnTarget').onclick = bukaTarget;
+$('btnTgtStatus').onclick = function () {
+  var b = this; b.disabled = true; $('tgtWaktu').textContent = 'memuat dari Drive...';
+  muatStatus(function (j) { b.disabled = false; if (!j.ok) $('tgtWaktu').textContent = 'Gagal: ' + j.pesan; else gambarTarget(); perbaruiTarget(false); });
+};
+gpsMulai(); perbaruiTarget(false, true);
 
 // ======================= NAVIGASI & SETELAN =======================
 $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
