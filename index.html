@@ -248,6 +248,9 @@
       <div class="daftar" id="pkDaftar"></div>
       <div style="height:8px"></div>
       <button class="tombol dua" id="btnPkSinkron">&#8635; Sinkron dengan Drive</button>
+      <div style="height:8px"></div>
+      <button class="tombol dua" id="btnPkKml">&#127757; Export ke Google Earth (.kml)</button>
+      <div class="ket" style="margin-top:6px">File .kml tersimpan di folder Download HP. Buka dengan Google Earth (HP: menu Proyek &rsaquo; Buka &rsaquo; Impor file KML; laptop: Google Earth Pro &rsaquo; File &rsaquo; Buka).</div>
     </div>
   </div>
 </section>
@@ -288,7 +291,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v14 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v15 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -1310,6 +1313,34 @@ function sinkronPatok(manual) {
   })();
 }
 $('btnPkSinkron').onclick = function () { sinkronPatok(true); };
+// export patok ke KML: titik per STA + garis as jalan yang menghubungkan patok
+function buatKml() {
+  var P = daftarPatok(), esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  var tgl = function (ms) { var d = new Date(ms); return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear(); };
+  var titik = P.map(function (p) {
+    var v = PATOK[p.m], st = teksSta(p.m);
+    return '  <Placemark><name>' + st + '</name><styleUrl>#' + (p.m % 100 === 0 ? 'utama' : 'antara') + '</styleUrl>' +
+      '<description>' + esc('STA ' + st + ' · ' + segmenDari(st) + ' · akurasi ±' + Math.round(v[2]) + ' m' + (v[3] ? ' · ditandai ' + tgl(v[3]) : '')) + '</description>' +
+      '<Point><coordinates>' + v[1] + ',' + v[0] + ',0</coordinates></Point></Placemark>';
+  }).join('\n');
+  var garis = P.length >= 2 ? '  <Placemark><name>As jalan (garis antar patok)</name><styleUrl>#garis</styleUrl><LineString><tessellate>1</tessellate><coordinates>' +
+    P.map(function (p) { return PATOK[p.m][1] + ',' + PATOK[p.m][0] + ',0'; }).join(' ') + '</coordinates></LineString></Placemark>\n' : '';
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>\n' +
+    '  <name>Patok STA - ' + esc(PROYEK) + '</name>\n' +
+    '  <Style id="utama"><IconStyle><color>ff0000ff</color><scale>1.1</scale><Icon><href>http://maps.google.com/mapfiles/kml/paddle/red-circle.png</href></Icon></IconStyle><LabelStyle><scale>1</scale></LabelStyle></Style>\n' +
+    '  <Style id="antara"><IconStyle><color>ff00ffff</color><scale>0.8</scale><Icon><href>http://maps.google.com/mapfiles/kml/paddle/ylw-circle.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n' +
+    '  <Style id="garis"><LineStyle><color>ff00ffff</color><width>4</width></LineStyle></Style>\n' +
+    garis + titik + '\n</Document></kml>\n';
+}
+$('btnPkKml').onclick = function () {
+  if (!Object.keys(PATOK).length) { toast('Belum ada patok'); return; }
+  var d = new Date(), nama = 'Patok STA Way Tuba ' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.kml';
+  var blob = new Blob([buatKml()], { type: 'application/vnd.google-earth.kml+xml' });
+  var a = document.createElement('a'), u = URL.createObjectURL(blob);
+  a.href = u; a.download = nama; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+  toast('Tersimpan di Download: ' + nama, 3500);
+};
 $('sGps').checked = SET.gps !== false;
 $('sGps').onchange = function () { SET.gps = this.checked; tulisSet(SET); if (SET.gps) gpsMulai(); else { gpsBerhenti(); GPS = null; } gambarGps(); };
 setTimeout(function () { sinkronPatok(false); }, 3000);
