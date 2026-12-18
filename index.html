@@ -327,7 +327,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18.1 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v18.2 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -1258,7 +1258,7 @@ function pasangGambar(c, src) {
   var im = document.createElement('img'); im.src = src; im.alt = ''; c.replaceChild(im, ph);
 }
 // ---- gambar kecil: memori -> cache HP -> Drive (dikirim berkelompok) ----
-var THUMB = {}, MINTA = {}, ANTRI_T = [], sedangThumb = false;
+var THUMB = {}, MINTA = {}, ANTRI_T = [], sedangThumb = 0;
 function mintaThumb(id, c) {
   if (THUMB[id] !== undefined) { pasangGambar(c, THUMB[id]); return; }
   (MINTA[id] = MINTA[id] || []).push(c);
@@ -1271,14 +1271,16 @@ function mintaThumb(id, c) {
 }
 function selesaiThumb(id, url) { THUMB[id] = url; (MINTA[id] || []).forEach(function (c) { pasangGambar(c, url); }); delete MINTA[id]; }
 function prosesThumb() {
-  if (sedangThumb || !ANTRI_T.length) return;
-  sedangThumb = true;
-  var ids = ANTRI_T.splice(0, 24);
+  // 3 permintaan berjalan bersamaan, 8 gambar per permintaan: gambar pertama muncul lebih cepat
+  while (sedangThumb < 3 && ANTRI_T.length) kirimThumb(ANTRI_T.splice(0, 8));
+}
+function kirimThumb(ids) {
+  sedangThumb++;
   panggil({ aksi: 'thumbs', ids: ids }, function (j) {
-    sedangThumb = false;
+    sedangThumb--;
     if (!j.ok) {   // tidak ada sinyal / script lama: tandai, coba lagi nanti saat album dibuka ulang
       ids.forEach(function (id) { (MINTA[id] || []).forEach(function (c) { var ph = c.querySelector('.ph'); if (ph) ph.textContent = '\u2713 ada'; }); delete MINTA[id]; });
-      ANTRI_T = []; return;
+      return;
     }
     ids.forEach(function (id) {
       var b64 = j.thumb && j.thumb[id];
@@ -1301,7 +1303,7 @@ function lihatFoto(x, judul) {
     return;
   }
   img.src = THUMB[x.id] || '';
-  if (!x.id) return;
+  if (!x.id) { $('lihatKet').textContent = judul + ' \u00B7 (gambar belum bisa ditampilkan: Apps Script di Drive belum versi baru)'; return; }
   $('lihatKet').textContent = judul + ' \u00B7 memuat foto asli...';
   panggil({ aksi: 'ambil', id: x.id }, function (j) {
     if ($('lihatFoto').classList.contains('sembunyi')) return;
