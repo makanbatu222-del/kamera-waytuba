@@ -327,7 +327,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v18.1 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -1027,7 +1027,11 @@ $('btnMuatStatus').onclick = function () {
   $('btnMuatStatus').disabled = true; $('waktuStatus').textContent = 'memuat dari Drive...';
   muatStatus(function (j) {
     $('btnMuatStatus').disabled = false;
-    if (!j.ok) { $('waktuStatus').textContent = 'Gagal: ' + j.pesan; return; }
+    if (!j.ok) {
+      $('waktuStatus').textContent = 'Gagal: ' + j.pesan;
+      if (MODE_CEK === 'album') $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Gagal memuat data dari Drive: ' + j.pesan + '</b>';
+      return;
+    }
     gambarCek();
   });
 };
@@ -1238,6 +1242,10 @@ function gambarAlbum() {
       });
       w.appendChild(g); box.appendChild(w);
     });
+    if (!STATUS) {
+      $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Data foto dari Drive belum dimuat di HP ini, jadi semua terlihat "belum ada". Pastikan ada sinyal lalu tekan "Perbarui dari Drive".</b>';
+      prosesThumb(); return;
+    }
     $('albInfo').textContent = nSta ? nSta + ' STA ditampilkan \u00B7 ' + nFoto + ' dari ' + nKotak + ' kotak terisi. Ketuk foto untuk melihat besar, ketuk kotak merah untuk langsung memotret.'
       : 'Belum ada foto untuk pekerjaan & sisi ini.';
     if (STATUS && !STATUS.ids) $('albInfo').textContent += ' (Gambar belum bisa tampil: perbarui script di Drive ke versi baru.)';
