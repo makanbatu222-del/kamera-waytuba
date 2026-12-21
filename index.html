@@ -327,7 +327,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18.3 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v18.4 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -906,8 +906,12 @@ function simpanKeGaleri(blob, label) {
 // ======================= PENYIMPANAN DI HP (IndexedDB) =======================
 var db = null, dbTunggu = [];
 (function () {
-  var rq = indexedDB.open('kameraWayTubaPWA', 1);
-  rq.onupgradeneeded = function () { rq.result.createObjectStore('foto', { keyPath: 'id' }); };
+  var rq = indexedDB.open('kameraWayTubaPWA', 2);
+  rq.onupgradeneeded = function () {
+    var d = rq.result;
+    if (!d.objectStoreNames.contains('foto')) d.createObjectStore('foto', { keyPath: 'id' });
+    if (!d.objectStoreNames.contains('isi')) d.createObjectStore('isi', { keyPath: 'id' });   // isi foto (iPhone) disimpan sebagai data biasa, bukan Blob
+  };
   rq.onsuccess = function () {
     db = rq.result; dbTunggu.forEach(function (f) { f(); }); dbTunggu = [];
     // bersihkan otomatis: foto yang sudah terkirim > 3 hari dihapus dari daftar (foto besarnya sudah tidak disimpan)
@@ -924,15 +928,78 @@ var db = null, dbTunggu = [];
   rq.onerror = function () { toast('Penyimpanan HP tidak tersedia!', 4000); };
 })();
 function pakaiDb(f) { if (db) f(); else dbTunggu.push(f); }
+// iPhone (Safari) kadang "kehilangan" Blob yang disimpan di IndexedDB setelah halaman dimuat ulang.
+// Karena itu di iPhone isi foto disimpan sebagai ArrayBuffer di tabel 'isi' terpisah; di daftar 'foto' cukup tanda adaIsi.
+var PAKAI_ISI = IOS;
+function putFoto(salinan, cb) {
+  var sudah = false, selesai = function (ok) { if (!sudah) { sudah = true; if (cb) cb(ok); } };
+  try { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').put(salinan); tx.oncomplete = function () { selesai(true); }; tx.onerror = tx.onabort = function (e) { if (e && e.preventDefault) e.preventDefault(); selesai(false); }; }
+  catch (e) { selesai(false); }
+}
 function simpanRec(rec, cb) {
   pakaiDb(function () {
-    var sudah = false, selesai = function () { if (!sudah) { sudah = true; if (cb) cb(); } };
-    try { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').put(rec); tx.oncomplete = selesai; tx.onerror = tx.onabort = selesai; }
-    catch (e) { selesai(); }
+    var salin = {}; for (var k in rec) salin[k] = rec[k];
+    var b = rec.blob;
+    var tulis = function () {
+      putFoto(salin, function (ok) {
+        if (!ok && salin.blob instanceof Blob) {   // Blob rusak tidak bisa disimpan ulang: simpan status saja
+          salin.blob = null; salin.blobHilang = true; putFoto(salin, function () { if (cb) cb(); });
+        } else if (cb) cb();
+      });
+    };
+    if (b === null || b === undefined) {
+      salin.blob = null;
+      if (rec.adaIsi) { salin.adaIsi = false; rec.adaIsi = false; try { db.transaction('isi', 'readwrite').objectStore('isi').delete(rec.id); } catch (e) {} }
+      tulis(); return;
+    }
+    if (b && b.isiId) { salin.blob = null; salin.adaIsi = true; tulis(); return; }   // isi sudah tersimpan di tabel 'isi'
+    if (PAKAI_ISI && b instanceof Blob) {
+      bacaBuffer(b, function (buf, err) {
+        if (!buf) { tulis(); return; }
+        try {
+          var tx = db.transaction('isi', 'readwrite'); tx.objectStore('isi').put({ id: rec.id, buf: buf, type: b.type || 'image/jpeg' });
+          tx.oncomplete = function () { salin.blob = null; salin.adaIsi = true; rec.adaIsi = true; tulis(); };
+          tx.onerror = tx.onabort = function (e) { if (e && e.preventDefault) e.preventDefault(); tulis(); };
+        } catch (e) { tulis(); }
+      });
+      return;
+    }
+    tulis();
   });
 }
-function semuaRec(cb) { pakaiDb(function () { var q = db.transaction('foto').objectStore('foto').getAll(); q.onsuccess = function () { cb((q.result || []).sort(function (a, b) { return b.id - a.id; })); }; }); }
-function hapusRec(id, cb) { pakaiDb(function () { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').delete(id); tx.oncomplete = cb; }); }
+// baca isi Blob dengan beberapa cara (iPhone kadang gagal di satu cara)
+function bacaBuffer(blob, cb) {
+  var sudah = false, hasil = function (buf, err) { if (!sudah) { sudah = true; cb(buf, err); } };
+  var t = setTimeout(function () { hasil(null, 'waktu habis'); }, 30000);
+  var caraFR = function (errSebelum) {
+    try {
+      var fr = new FileReader();
+      fr.onload = function () { clearTimeout(t); var x = fr.result; hasil(x && x.byteLength > 100 ? x : null, x && x.byteLength > 100 ? '' : 'foto kosong'); };
+      fr.onerror = function () { clearTimeout(t); hasil(null, (fr.error && fr.error.name) || errSebelum || 'tidak terbaca'); };
+      fr.readAsArrayBuffer(blob);
+    } catch (e) { clearTimeout(t); hasil(null, e.name || errSebelum || 'tidak terbaca'); }
+  };
+  if (blob && blob.arrayBuffer) {
+    blob.arrayBuffer().then(function (x) { if (x && x.byteLength > 100) { clearTimeout(t); hasil(x, ''); } else caraFR('foto kosong'); })
+      .catch(function (e) { caraFR(e && e.name); });
+  } else caraFR('');
+}
+// ambil Blob foto sebuah catatan (dari memori, atau dari tabel 'isi')
+function ambilBlob(r, cb) {
+  if (!r.blob) { cb(null); return; }
+  if (r.blob instanceof Blob) { cb(r.blob); return; }
+  pakaiDb(function () {
+    try {
+      var q = db.transaction('isi').objectStore('isi').get(r.id);
+      q.onsuccess = function () { var x = q.result; cb(x && x.buf ? new Blob([x.buf], { type: x.type || 'image/jpeg' }) : null); };
+      q.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  });
+}
+function semuaRec(cb) { pakaiDb(function () { var q = db.transaction('foto').objectStore('foto').getAll(); q.onsuccess = function () {
+  var l = q.result || []; l.forEach(function (r) { if (r.adaIsi && !r.blob) r.blob = { isiId: r.id }; });
+  cb(l.sort(function (a, b) { return b.id - a.id; })); }; }); }
+function hapusRec(id, cb) { pakaiDb(function () { var tx = db.transaction(['foto', 'isi'], 'readwrite'); tx.objectStore('foto').delete(id); tx.objectStore('isi').delete(id); tx.oncomplete = cb; }); }
 
 var CACHE_REC = [];
 function muatAntri() {
@@ -951,11 +1018,11 @@ function muatAntri() {
       var kls = r.status === 'ok' ? 'ok' : (r.status === 'cek' || r.status === 'gagal' || r.status === 'rusak' ? 'gagal' : 'proses');
       var img = document.createElement('img'); img.className = 'mini';
       if (r.thumb) img.src = r.thumb;
-      else if (r.blob) { img.src = URL.createObjectURL(r.blob); img.onload = function () { URL.revokeObjectURL(img.src); }; }
+      else if (r.blob) ambilBlob(r, function (b) { if (b) { img.src = URL.createObjectURL(b); img.onload = function () { URL.revokeObjectURL(img.src); }; } });
       var t = document.createElement('span'); t.style.flex = '1'; t.innerHTML = r.label + '<br><span class="ket">' + new Date(r.id).toLocaleString('id-ID') + '</span>';
-      var s = document.createElement('span'); s.className = kls; s.textContent = r.pesan;
+      var s = document.createElement('span'); s.className = kls; s.textContent = (r.status === 'proses' && !sedangKirim) ? 'di HP, belum dikirim' : r.pesan;
       d.appendChild(img); d.appendChild(t); d.appendChild(s);
-      if (r.status !== 'proses' && (r.blob || r.status === 'ok' || r.status === 'cek')) {
+      if ((r.status !== 'proses' || !sedangKirim) && (r.blob || r.status === 'ok' || r.status === 'cek')) {
         var e = document.createElement('button'); e.className = 'edit'; e.innerHTML = '&#9998; Koreksi';
         e.onclick = function () { mulaiKoreksi(r); }; d.appendChild(e);
       }
@@ -966,15 +1033,28 @@ function muatAntri() {
 
 // ======================= KIRIM KE DRIVE =======================
 var sedangKirim = false, kirimTerakhir = 0;
-function blobKeBase64(blob, cb) {
-  var sudah = false, hasil = function (x) { if (!sudah) { sudah = true; cb(x); } };
-  try {
-    var fr = new FileReader();
-    fr.onload = function () { var b = String(fr.result || '').split(',')[1]; hasil(b && b.length > 100 ? b : null); };
-    fr.onerror = fr.onabort = function () { hasil(null); };
-    fr.readAsDataURL(blob);
-  } catch (e) { hasil(null); }
-  setTimeout(function () { hasil(null); }, 30000);   // iPhone kadang tidak pernah selesai membaca
+function bufKeBase64(buf) {
+  var a = new Uint8Array(buf), s = '', i, n = 0x8000;
+  for (i = 0; i < a.length; i += n) s += String.fromCharCode.apply(null, a.subarray(i, i + n));
+  return btoa(s);
+}
+function blobKeBase64(blob, cb) {   // cb(base64 | null, alasan)
+  if (!blob) { cb(null, 'foto tidak ada'); return; }
+  bacaBuffer(blob, function (buf, err) {
+    if (buf) { try { cb(bufKeBase64(buf), ''); } catch (e) { cb(null, 'memori HP penuh'); } return; }
+    // cara terakhir: tampilkan sebagai gambar lalu gambar ulang (stempel tetap ikut, EXIF hilang)
+    try {
+      var u = URL.createObjectURL(blob), im = new Image(), sudah = false;
+      var akhir = function (x, e) { if (!sudah) { sudah = true; URL.revokeObjectURL(u); cb(x, e); } };
+      im.onload = function () {
+        try { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+          var d = c.toDataURL('image/jpeg', 0.92).split(',')[1]; akhir(d && d.length > 1000 ? d : null, err); } catch (e2) { akhir(null, err); }
+      };
+      im.onerror = function () { akhir(null, err || 'tidak terbaca'); };
+      setTimeout(function () { akhir(null, err || 'waktu habis'); }, 20000);
+      im.src = u;
+    } catch (e) { cb(null, err || 'tidak terbaca'); }
+  });
 }
 function panggil(data, cb) {
   if (!SET.url || !SET.kode) { cb({ ok: false, pesan: 'Isi URL & kode akses di Setelan' }); return; }
@@ -1013,10 +1093,15 @@ function prosesKirim(manual) {
       r.status = 'proses'; r.pesan = 'mengirim...';
       simpanRec(r, function () {
         muatAntri();
-        blobKeBase64(r.blob, function (b64) {
+        ambilBlob(r, function (blobFoto) { blobKeBase64(blobFoto, function (b64, alasan) {
           kirimTerakhir = Date.now();
+          if (!b64 && alasan === 'waktu habis') {   // HP sedang lambat / ditinggal: berhenti, coba lagi nanti
+            r.status = 'tunda'; r.pesan = 'di HP, belum dikirim';
+            simpanRec(r, function () { selesai(manual ? 'HP lambat membaca foto, coba tekan KIRIM lagi' : ''); });
+            return;
+          }
           if (!b64) {   // foto di memori HP rusak / tidak terbaca: tandai, lanjut ke foto berikutnya
-            r.status = 'rusak'; r.pesan = 'foto tidak terbaca di HP (ambil dari galeri / foto ulang)'; nGagal++;
+            r.status = 'rusak'; r.pesan = 'foto tidak terbaca di HP (' + (alasan || '?') + ')'; nGagal++;
             simpanRec(r, function () { muatAntri(); berikut(); });
             return;
           }
@@ -1039,7 +1124,7 @@ function prosesKirim(manual) {
               simpanRec(r, function () { muatAntri(); berikut(); });
             }
           });
-        });
+        }); });
       });
     })();
   });
@@ -1345,7 +1430,8 @@ function lihatFoto(x, judul) {
   if (lihatUrl) { URL.revokeObjectURL(lihatUrl); lihatUrl = null; }
   $('lihatKet').textContent = judul; $('lihatFoto').classList.remove('sembunyi');
   if (x.hp) {
-    if (x.hp.blob) { lihatUrl = URL.createObjectURL(x.hp.blob); img.src = lihatUrl; } else img.src = x.hp.thumb || '';
+    img.src = x.hp.thumb || '';
+    if (x.hp.blob) ambilBlob(x.hp, function (b) { if (b) { lihatUrl = URL.createObjectURL(b); img.src = lihatUrl; } });
     return;
   }
   img.src = THUMB[x.id] || '';
@@ -1376,7 +1462,8 @@ function mulaiKoreksi(r) {
   $('koreksiBar').classList.remove('sembunyi');
   var img = $('koreksiImg'); img.classList.remove('sembunyi');
   if (koreksiUrl) { URL.revokeObjectURL(koreksiUrl); koreksiUrl = null; }
-  if (r.blob) { koreksiUrl = URL.createObjectURL(r.blob); img.src = koreksiUrl; } else img.src = r.thumb || '';
+  img.src = r.thumb || '';
+  if (r.blob) ambilBlob(r, function (b) { if (b) { koreksiUrl = URL.createObjectURL(b); img.src = koreksiUrl; } });
   aturPanel(); tampil('lyrKamera'); $('btnJepret').disabled = false;
 }
 function selesaiKoreksi() {
@@ -1432,7 +1519,7 @@ function simpanKoreksi() {
       });
     });
   };
-  if (!terkirim) { lanjut(r.blob, null); return; }
+  if (!terkirim) { ambilBlob(r, function (b) { if (!b) { $('btnJepret').disabled = false; toast('Foto ini tidak terbaca di HP', 3500); return; } lanjut(b, null); }); return; }
   panggil({ aksi: 'ambil', id: r.driveId || '', meta: mLama, nama: r.nama }, function (jw) {
     if (!jw.ok) { $('btnJepret').disabled = false; toast('Tidak bisa mengambil foto: ' + jw.pesan + (/aksi tidak dikenal/.test(jw.pesan) ? ' (script Drive belum diperbarui)' : ''), 4000); return; }
     lanjut(base64KeBlob(jw.foto), jw.id);
