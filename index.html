@@ -327,7 +327,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18.2 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v18.3 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -916,6 +916,7 @@ var db = null, dbTunggu = [];
       list.forEach(function (r) {
         if (r.status === 'ok' && r.id < batas) { tot++; hapusRec(r.id, function () { if (++n === tot) muatAntri(); }); }
         else if ((r.status === 'ok' || r.status === 'cek') && r.blob) { r.blob = null; simpanRec(r); }
+        else if (r.status === 'proses') { r.status = 'tunda'; r.pesan = 'di HP, belum dikirim'; simpanRec(r); }
       });
       if (!tot) muatAntri();
     });
@@ -923,7 +924,13 @@ var db = null, dbTunggu = [];
   rq.onerror = function () { toast('Penyimpanan HP tidak tersedia!', 4000); };
 })();
 function pakaiDb(f) { if (db) f(); else dbTunggu.push(f); }
-function simpanRec(rec, cb) { pakaiDb(function () { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').put(rec); tx.oncomplete = function () { if (cb) cb(); }; }); }
+function simpanRec(rec, cb) {
+  pakaiDb(function () {
+    var sudah = false, selesai = function () { if (!sudah) { sudah = true; if (cb) cb(); } };
+    try { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').put(rec); tx.oncomplete = selesai; tx.onerror = tx.onabort = selesai; }
+    catch (e) { selesai(); }
+  });
+}
 function semuaRec(cb) { pakaiDb(function () { var q = db.transaction('foto').objectStore('foto').getAll(); q.onsuccess = function () { cb((q.result || []).sort(function (a, b) { return b.id - a.id; })); }; }); }
 function hapusRec(id, cb) { pakaiDb(function () { var tx = db.transaction('foto', 'readwrite'); tx.objectStore('foto').delete(id); tx.oncomplete = cb; }); }
 
@@ -931,16 +938,17 @@ var CACHE_REC = [];
 function muatAntri() {
   semuaRec(function (list) {
     CACHE_REC = list;
-    var tunda = list.filter(function (r) { return r.status !== 'ok' && r.status !== 'cek'; }).length;
+    var tunda = list.filter(function (r) { return r.status !== 'ok' && r.status !== 'cek' && r.status !== 'rusak'; }).length;
+    var rusak = list.filter(function (r) { return r.status === 'rusak'; }).length;
     $('lencana').textContent = tunda; $('lencana').classList.toggle('sembunyi', !tunda);
-    $('ringkasAntri').textContent = list.length + ' foto di daftar, ' + tunda + ' belum terkirim.';
+    $('ringkasAntri').textContent = list.length + ' foto di daftar, ' + tunda + ' belum terkirim.' + (rusak ? ' ' + rusak + ' foto tidak terbaca (lihat yang merah).' : '') + (sedangKirim ? ' Sedang mengirim...' : '');
     $('btnKirimSemua').innerHTML = '&#11014; KIRIM SEMUA (' + tunda + ')';
     $('btnKirimSemua').disabled = !tunda || sedangKirim;
     var box = $('daftarAntri'); box.innerHTML = '';
     if (!list.length) box.innerHTML = '<div class="ket">Belum ada foto.</div>';
     list.slice(0, 150).forEach(function (r) {
       var d = document.createElement('div');
-      var kls = r.status === 'ok' ? 'ok' : (r.status === 'cek' || r.status === 'gagal' ? 'gagal' : 'proses');
+      var kls = r.status === 'ok' ? 'ok' : (r.status === 'cek' || r.status === 'gagal' || r.status === 'rusak' ? 'gagal' : 'proses');
       var img = document.createElement('img'); img.className = 'mini';
       if (r.thumb) img.src = r.thumb;
       else if (r.blob) { img.src = URL.createObjectURL(r.blob); img.onload = function () { URL.revokeObjectURL(img.src); }; }
@@ -957,42 +965,80 @@ function muatAntri() {
 }
 
 // ======================= KIRIM KE DRIVE =======================
-var sedangKirim = false;
-function blobKeBase64(blob, cb) { var fr = new FileReader(); fr.onload = function () { cb(String(fr.result).split(',')[1]); }; fr.readAsDataURL(blob); }
+var sedangKirim = false, kirimTerakhir = 0;
+function blobKeBase64(blob, cb) {
+  var sudah = false, hasil = function (x) { if (!sudah) { sudah = true; cb(x); } };
+  try {
+    var fr = new FileReader();
+    fr.onload = function () { var b = String(fr.result || '').split(',')[1]; hasil(b && b.length > 100 ? b : null); };
+    fr.onerror = fr.onabort = function () { hasil(null); };
+    fr.readAsDataURL(blob);
+  } catch (e) { hasil(null); }
+  setTimeout(function () { hasil(null); }, 30000);   // iPhone kadang tidak pernah selesai membaca
+}
 function panggil(data, cb) {
   if (!SET.url || !SET.kode) { cb({ ok: false, pesan: 'Isi URL & kode akses di Setelan' }); return; }
   var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 90000);
   data.kode = SET.kode;
   fetch(SET.url, { method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl.signal, redirect: 'follow' })
     .then(function (r) { return r.json(); })
-    .then(function (j) { clearTimeout(t); cb(j); })
+    .then(function (j) { clearTimeout(t); cb(j || { ok: false, pesan: 'jawaban server kosong' }); })
     .catch(function (e) { clearTimeout(t); cb({ ok: false, jaringan: true, pesan: 'tidak ada sinyal / gagal terhubung' }); });
 }
+// pengaman: kalau pengiriman macet (iPhone dikunci / aplikasi ditinggal), lepaskan setelah 2 menit tanpa kemajuan
+function cekMacet() { if (sedangKirim && Date.now() - kirimTerakhir > 120000) { sedangKirim = false; muatAntri(); } }
+setInterval(cekMacet, 15000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) cekMacet(); });
 function prosesKirim(manual) {
-  if (sedangKirim) return;
+  cekMacet();
+  if (sedangKirim) { if (manual) toast('Masih mengirim, tunggu sebentar...'); return; }
   if (navigator.onLine === false) { if (manual) toast('Tidak ada sinyal. Foto tetap aman di HP.'); return; }
   semuaRec(function (list) {
-    var antre = list.filter(function (r) { return r.status !== 'ok' && r.status !== 'cek' && r.blob; }).reverse();
-    if (!antre.length) { if (manual) toast('Semua foto sudah terkirim'); return; }
-    sedangKirim = true; muatAntri();
-    var i = 0, nOk = 0;
+    var antre = list.filter(function (r) { return r.status !== 'ok' && r.status !== 'cek' && (r.status !== 'rusak' || manual) && r.blob; }).reverse();
+    var tanpaFoto = list.filter(function (r) { return r.status !== 'ok' && r.status !== 'cek' && r.status !== 'rusak' && !r.blob; });
+    tanpaFoto.forEach(function (r) { r.status = 'rusak'; r.pesan = 'foto tidak ada di memori HP'; simpanRec(r); });
+    if (!antre.length) { muatAntri(); if (manual) toast(tanpaFoto.length ? tanpaFoto.length + ' foto tidak ada di memori HP' : 'Semua foto sudah terkirim', 3000); return; }
+    sedangKirim = true; kirimTerakhir = Date.now(); muatAntri();
+    var i = 0, nOk = 0, nGagal = 0;
+    function selesai(pesanAkhir) {
+      sedangKirim = false; muatAntri();
+      if (pesanAkhir) toast(pesanAkhir, 3500);
+      else if (manual || nOk) toast(nOk + ' foto terkirim ke Drive' + (nGagal ? ', ' + nGagal + ' gagal (lihat yang merah)' : ''), 3500);
+    }
     (function berikut() {
-      if (i >= antre.length) { sedangKirim = false; muatAntri(); if (manual || nOk) toast(nOk + ' foto terkirim ke Drive'); return; }
+      if (!sedangKirim) return;   // dilepas oleh pengaman
+      if (i >= antre.length) { selesai(); return; }
       var r = antre[i++];
-      r.status = 'proses'; r.pesan = 'mengirim...'; simpanRec(r, muatAntri);
-      blobKeBase64(r.blob, function (b64) {
-        panggil({ aksi: 'simpan', foto: b64, meta: r.meta }, function (j) {
-          if (j.ok) {
-            var cek = /PERLU DICEK/.test(j.hasil);
-            r.status = cek ? 'cek' : 'ok'; r.pesan = cek ? 'masuk _Perlu dicek' : 'terkirim';
-            if (j.id) r.driveId = j.id;
-            r.blob = null;   // foto sudah di Drive (dan galeri): hapus dari memori aplikasi supaya HP tidak penuh
-            if (!cek) nOk++;
+      kirimTerakhir = Date.now();
+      r.status = 'proses'; r.pesan = 'mengirim...';
+      simpanRec(r, function () {
+        muatAntri();
+        blobKeBase64(r.blob, function (b64) {
+          kirimTerakhir = Date.now();
+          if (!b64) {   // foto di memori HP rusak / tidak terbaca: tandai, lanjut ke foto berikutnya
+            r.status = 'rusak'; r.pesan = 'foto tidak terbaca di HP (ambil dari galeri / foto ulang)'; nGagal++;
             simpanRec(r, function () { muatAntri(); berikut(); });
-          } else {
-            r.status = 'gagal'; r.pesan = j.jaringan ? 'belum terkirim (sinyal)' : ('gagal: ' + j.pesan);
-            simpanRec(r, function () { sedangKirim = false; muatAntri(); if (manual) toast(r.pesan, 3000); });
+            return;
           }
+          panggil({ aksi: 'simpan', foto: b64, meta: r.meta }, function (j) {
+            kirimTerakhir = Date.now();
+            if (j.ok) {
+              var cek = /PERLU DICEK/.test(j.hasil);
+              r.status = cek ? 'cek' : 'ok'; r.pesan = cek ? 'masuk _Perlu dicek' : 'terkirim';
+              if (j.id) r.driveId = j.id;
+              r.blob = null;   // foto sudah di Drive: hapus dari memori aplikasi supaya HP tidak penuh
+              if (!cek) nOk++;
+              simpanRec(r, function () { muatAntri(); berikut(); });
+            } else if (j.jaringan || /URL & kode|kode akses/i.test(j.pesan || '')) {
+              // sinyal putus / setelan salah: berhenti, coba lagi nanti
+              r.status = 'gagal'; r.pesan = j.jaringan ? 'belum terkirim (sinyal)' : ('gagal: ' + j.pesan);
+              simpanRec(r, function () { selesai(manual ? r.pesan : ''); });
+            } else {
+              // foto ini ditolak server: tandai, tetap lanjut kirim foto lainnya
+              r.status = 'gagal'; r.pesan = 'gagal: ' + j.pesan; nGagal++;
+              simpanRec(r, function () { muatAntri(); berikut(); });
+            }
+          });
         });
       });
     })();
