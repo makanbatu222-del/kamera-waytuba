@@ -553,19 +553,22 @@ $('staMundur').onclick = function () { geserSta(-1); };
 aturPanel();
 
 // ======================= KAMERA =======================
-var stream = null, kameraGagal = false;
+var stream = null, kameraGagal = false, kameraMinta = 0;
 function nyalakanKamera() {
   if (stream || kameraGagal) return;
+  if (kameraMinta && Date.now() - kameraMinta < 8000) return;   // permintaan sebelumnya masih berjalan
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { kameraGagal = true; return; }
   // Tampilan kamera tidak perlu 4K: foto akhir maks. 2048 px. Di HP yang mendukung ImageCapture (Android) foto diambil
   // dari kamera asli, jadi tampilan cukup 1280 px. Resolusi & fps rendah = HP jauh lebih dingin dan tidak ngelag.
-  var lebar = (IOS || !window.ImageCapture || SET.mutu === 'video') ? 2048 : 1280;
+  var lebar = (IOS || !window.ImageCapture || SET.mutu === 'video') ? 2048 : 1920;
+  kameraMinta = Date.now();
   navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: lebar }, height: { ideal: lebar * 3 / 4 }, frameRate: { ideal: IOS ? 20 : 24 } } })
     .then(function (s) {
-      if (ISTIRAHAT || !$('lyrKamera').classList.contains('aktif')) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      kameraMinta = 0;
+      if (stream || ISTIRAHAT || !$('lyrKamera').classList.contains('aktif') || document.hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = s; $('video').srcObject = s; aturFiturKamera();
     })
-    .catch(function () { kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
+    .catch(function () { kameraMinta = 0; kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
 }
 // ---------- fokus & zoom (kalau didukung kamera HP) ----------
 function trek() { return stream ? stream.getVideoTracks()[0] : null; }
@@ -665,7 +668,7 @@ nyalakanKamera(); cekArah();
 
 $('btnJepret').onclick = function () {
   if (KOREKSI) { simpanKoreksi(); return; }
-  if (!stream && !kameraGagal) { nyalakanKamera(); toast('Kamera menyala lagi, tunggu sebentar lalu jepret', 2500); return; }
+  if (!stream && !kameraGagal && (!kameraMinta || Date.now() - kameraMinta < 6000)) { nyalakanKamera(); toast('Kamera menyala lagi, tunggu sebentar lalu jepret', 2500); return; }
   if (jenis() !== 'PENDUKUNG' && !staKeMeter(pilih.sta)) { toast('Pilih STA dulu'); return; }
   if (GPS_MATI) ingatkanLokasi();
   var cg = cekGps();
@@ -974,9 +977,16 @@ function simpanRec(rec, cb) {
     var b = rec.blob;
     var tulis = function () {
       putFoto(salin, function (ok) {
-        if (!ok && salin.blob instanceof Blob) {   // Blob rusak tidak bisa disimpan ulang: simpan status saja
-          salin.blob = null; salin.blobHilang = true; putFoto(salin, function () { if (cb) cb(); });
-        } else if (cb) cb();
+        if (ok) { if (cb) cb(); return; }
+        if (salin.blob instanceof Blob) {
+          // hanya kalau isi foto memang sudah tidak terbaca, simpan statusnya tanpa foto; selain itu JANGAN buang foto
+          bacaBuffer(salin.blob, function (buf) {
+            if (buf) { toast('\u26A0 Gagal menyimpan di HP (memori penuh?). Kosongkan memori HP.', 5000); if (cb) cb(); return; }
+            salin.blob = null; salin.blobHilang = true; putFoto(salin, function () { if (cb) cb(); });
+          });
+          return;
+        }
+        toast('\u26A0 Gagal menyimpan di HP (memori penuh?)', 4000); if (cb) cb();
       });
     };
     if (b === null || b === undefined) {
@@ -1098,7 +1108,7 @@ function panggil(data, cb) {
     .catch(function (e) { clearTimeout(t); cb({ ok: false, jaringan: true, pesan: 'tidak ada sinyal / gagal terhubung' }); });
 }
 // pengaman: kalau pengiriman macet (iPhone dikunci / aplikasi ditinggal), lepaskan setelah 2 menit tanpa kemajuan
-function cekMacet() { if (sedangKirim && Date.now() - kirimTerakhir > 120000) { sedangKirim = false; muatAntri(); } }
+function cekMacet() { if (sedangKirim && Date.now() - kirimTerakhir > 150000) { sedangKirim = false; muatAntri(); } }
 setInterval(cekMacet, 15000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden) cekMacet(); });
 function prosesKirim(manual) {
