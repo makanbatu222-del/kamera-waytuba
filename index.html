@@ -50,6 +50,9 @@
   #tinjau .ulang { background:#fff; color:#b91c1c; } #tinjau .simpan { background:#2a8a83; color:#fff; }
   #tinjau .judulT { color:#e5e7eb; font-size:13px; text-align:center; padding:8px; background:#0f1716; }
   #kilat { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity .25s; }
+  #istirahat { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px;
+               background:rgba(0,0,0,.78); color:#fff; font-size:16px; line-height:1.6; }
+  #istirahat.sembunyi { display:none; }
   #putar { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; color:#fff;
            background:rgba(0,0,0,.72); font-size:18px; font-weight:700; padding:20px; }
   #putar.tampil { display:flex; }
@@ -152,6 +155,7 @@
       <video id="video" playsinline muted autoplay></video>
       <img id="koreksiImg" class="sembunyi" alt="">
       <div id="kilat"></div>
+      <div id="istirahat" class="sembunyi">&#10052; Kamera istirahat supaya HP tidak panas<br><b>Ketuk layar untuk lanjut</b></div>
       <div id="fokus"></div>
       <div id="zoomBox">&#128269;<input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><span id="zoomNilai">1x</span></div>
       <div id="virtual">
@@ -318,6 +322,7 @@
       </select>
       <label class="cek"><input type="checkbox" id="sTajam" checked> Pertajam foto otomatis</label>
       <label class="cek"><input type="checkbox" id="sTinjau" checked> Tampilkan hasil foto dulu sebelum disimpan (bisa jepret ulang)</label>
+      <label class="cek"><input type="checkbox" id="sHemat" checked> Mode hemat panas: kamera istirahat kalau 1 menit tidak disentuh</label>
       <label class="cek"><input type="checkbox" id="sBalik"> Hasil foto miring terbalik? Centang ini untuk membalik arahnya</label>
       <div class="ket">FE: setelah jepret posisi otomatis pindah L &rarr; CL &rarr; R, lalu STA maju.</div>
     </div>
@@ -327,7 +332,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18.4 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v18.5 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -398,6 +403,26 @@ function tampil(id) {
   if (id === 'lyrKamera') perbaruiTarget(false);
 }
 function matikanKamera() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+// ---- mode hemat panas: kamera & GPS istirahat kalau 1 menit tidak disentuh ----
+var ISTIRAHAT = false, aktivitas = Date.now();
+function istirahat() {
+  ISTIRAHAT = true; matikanKamera(); gpsBerhenti();
+  var o = document.getElementById('istirahat'); if (o) o.classList.remove('sembunyi');
+}
+function bangun() {
+  if (!ISTIRAHAT) return;
+  ISTIRAHAT = false; var o = document.getElementById('istirahat'); if (o) o.classList.add('sembunyi');
+  if ($('lyrKamera').classList.contains('aktif') && !document.hidden) { nyalakanKamera(); gpsMulai(); }
+}
+['touchstart', 'mousedown', 'keydown'].forEach(function (ev) {
+  document.addEventListener(ev, function () { aktivitas = Date.now(); bangun(); }, { capture: true, passive: true });
+});
+setInterval(function () {
+  if (SET.hemat === false || ISTIRAHAT || document.hidden) return;
+  if (!$('lyrKamera').classList.contains('aktif') || !stream) return;
+  if ($('tinjau') && $('tinjau').classList.contains('tampil')) return;
+  if (Date.now() - aktivitas > 60000) istirahat();
+}, 5000);
 [].forEach.call(document.querySelectorAll('[data-kembali]'), function (b) { b.onclick = function () { tampil('lyrKamera'); }; });
 function staKeMeter(s) { var m = String(s).match(/^(\d{2})\+(\d{3})$/); return m ? +m[1] * 1000 + +m[2] : null; }
 function kodeItem(it) { return it[1].split(' ')[0]; }
@@ -532,8 +557,14 @@ var stream = null, kameraGagal = false;
 function nyalakanKamera() {
   if (stream || kameraGagal) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { kameraGagal = true; return; }
-  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } } })
-    .then(function (s) { stream = s; $('video').srcObject = s; aturFiturKamera(); })
+  // Tampilan kamera tidak perlu 4K: foto akhir maks. 2048 px. Di HP yang mendukung ImageCapture (Android) foto diambil
+  // dari kamera asli, jadi tampilan cukup 1280 px. Resolusi & fps rendah = HP jauh lebih dingin dan tidak ngelag.
+  var lebar = (IOS || !window.ImageCapture || SET.mutu === 'video') ? 2048 : 1280;
+  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: lebar }, height: { ideal: lebar * 3 / 4 }, frameRate: { ideal: IOS ? 20 : 24 } } })
+    .then(function (s) {
+      if (ISTIRAHAT || !$('lyrKamera').classList.contains('aktif')) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = s; $('video').srcObject = s; aturFiturKamera();
+    })
     .catch(function () { kameraGagal = true; toast('Kamera tidak bisa dibuka di aplikasi. Tombol JEPRET akan membuka kamera HP.', 3500); });
 }
 // ---------- fokus & zoom (kalau didukung kamera HP) ----------
@@ -623,10 +654,10 @@ function aturVirtual(a) {
 window.addEventListener('resize', cekArah);
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-  else if (!document.hidden && $('lyrKamera').classList.contains('aktif')) nyalakanKamera();
+  else if (!document.hidden && $('lyrKamera').classList.contains('aktif') && !ISTIRAHAT) nyalakanKamera();
   if (document.hidden) gpsBerhenti();
   else {
-    if ($('lyrKamera').classList.contains('aktif') || $('lyrPatok').classList.contains('aktif')) gpsMulai();
+    if ((($('lyrKamera').classList.contains('aktif') && !ISTIRAHAT)) || $('lyrPatok').classList.contains('aktif')) gpsMulai();
     if ($('lyrKamera').classList.contains('aktif')) { perbaruiTarget(false, true); notifMati = 0; }
   }
 });
@@ -634,6 +665,7 @@ nyalakanKamera(); cekArah();
 
 $('btnJepret').onclick = function () {
   if (KOREKSI) { simpanKoreksi(); return; }
+  if (!stream && !kameraGagal) { nyalakanKamera(); toast('Kamera menyala lagi, tunggu sebentar lalu jepret', 2500); return; }
   if (jenis() !== 'PENDUKUNG' && !staKeMeter(pilih.sta)) { toast('Pilih STA dulu'); return; }
   if (GPS_MATI) ingatkanLokasi();
   var cg = cekGps();
@@ -1869,14 +1901,15 @@ $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
 $('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = pilih.sisi; tampil('lyrKurang'); gambarCek(); };
 $('btnSetelan').onclick = function () {
   $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
-  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false; $('sTajam').checked = SET.tajam !== false; $('sMutu').value = SET.mutu || 'tinggi';
+  $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false; $('sTajam').checked = SET.tajam !== false; $('sMutu').value = SET.mutu || 'tinggi'; $('sHemat').checked = SET.hemat !== false;
   tampil('lyrSetelan');
 };
 ['sGaleri', 'sOtomatis', 'sMaju', 'sBalik', 'sTinjau'].forEach(function (id) {
   $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; SET.tinjau = $('sTinjau').checked; tulisSet(SET); };
 });
 $('sTajam').onchange = function () { SET.tajam = this.checked; tulisSet(SET); };
-$('sMutu').onchange = function () { SET.mutu = this.value; tulisSet(SET); };
+$('sHemat').onchange = function () { SET.hemat = this.checked; tulisSet(SET); aktivitas = Date.now(); };
+$('sMutu').onchange = function () { SET.mutu = this.value; tulisSet(SET); matikanKamera(); };   // resolusi tampilan menyesuaikan saat kamera dibuka lagi
 $('btnTes').onclick = function () {
   SET.url = $('sUrl').value.trim(); SET.kode = $('sKode').value.trim(); tulisSet(SET);
   $('hasilTes').textContent = 'menguji...';
