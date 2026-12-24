@@ -125,7 +125,7 @@
   body.koreksi #putar, body.koreksi #stempelLive, body.koreksi #zoomBox { display:none !important; }
   #daftarAntri .edit { background:#fff7ed; color:#c2410c; border:1px solid #fdba74; border-radius:7px; font-weight:800; font-size:12px; padding:5px 8px; margin-left:4px; }
   .mode2 { display:flex; gap:6px; margin-bottom:8px; }
-  .mode2 button { flex:1; padding:9px; border-radius:9px; border:1px solid #1F5F5B; background:#fff; color:#1F5F5B; font-weight:800; font-size:14px; }
+  .mode2 button { flex:1; padding:9px 4px; border-radius:9px; border:1px solid #1F5F5B; background:#fff; color:#1F5F5B; font-weight:800; font-size:13px; white-space:nowrap; }
   .mode2 button.aktif { background:#1F5F5B; color:#fff; }
   .alb-sta { margin-top:10px; }
   .alb-h { font-weight:800; font-size:13px; color:#1F5F5B; margin-bottom:4px; display:flex; justify-content:space-between; gap:6px; }
@@ -225,11 +225,12 @@
         <span class="chip c-ada">ada</span> di Drive &nbsp; <span class="chip c-salin">salin</span> diambil dari item lain &nbsp;
         <span class="chip c-hp">HP</span> di HP, belum terkirim &nbsp; <span class="chip c-blm">&mdash;</span> belum ada
       </div>
-      <div class="mode2"><button id="mDaftar" class="aktif">&#9776; Daftar</button><button id="mAlbum">&#128444; Album</button></div>
+      <div class="mode2"><button id="mDaftar" class="aktif">&#9776; Daftar</button><button id="mAlbum">&#128444; Album</button><button id="mJS">&#128207; Join Survey</button></div>
       <div id="ringkasKurang" class="ket" style="margin-bottom:6px"></div>
       <div class="daftar" id="daftarKurang"></div>
       <div id="albumWrap" class="sembunyi">
-        <label class="cek" style="font-size:13px"><input type="checkbox" id="albSembunyi" checked> Sembunyikan STA yang belum ada foto sama sekali</label>
+        <label class="cek" style="font-size:13px" id="albSembunyiLb"><input type="checkbox" id="albSembunyi" checked> Sembunyikan STA yang belum ada foto sama sekali</label>
+        <div id="jsJenisBox" class="sembunyi" style="margin:4px 0"><select id="jsJenis"><option value="Join Survey">Foto Join Survey</option><option value="Tahapan">Foto Tahapan</option></select></div>
         <div class="ket" id="albInfo" style="margin-top:4px"></div>
         <div id="albumBox"></div>
       </div>
@@ -332,7 +333,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v18.5 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v19 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -1190,7 +1191,7 @@ $('kItem').onchange = function () { gambarCek(); }; $('kSisi').onchange = functi
 function muatStatus(cb) {
   panggil({ aksi: 'status' }, function (j) {
     if (j.ok) {
-      STATUS = { waktu: Date.now(), folder: j.folder, ids: j.ids || null }; CACHE_URAI = {};
+      STATUS = { waktu: Date.now(), folder: j.folder, ids: j.ids || null, sub: j.sub || null }; CACHE_URAI = {};
       try { LS.setItem('kwtStatus', JSON.stringify(STATUS)); } catch (e) {}
     }
     cb(j);
@@ -1202,7 +1203,7 @@ $('btnMuatStatus').onclick = function () {
     $('btnMuatStatus').disabled = false;
     if (!j.ok) {
       $('waktuStatus').textContent = 'Gagal: ' + j.pesan;
-      if (MODE_CEK === 'album') $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Gagal memuat data dari Drive: ' + j.pesan + '</b>';
+      if (MODE_CEK === 'album' || MODE_CEK === 'js') $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Gagal memuat data dari Drive: ' + j.pesan + '</b>';
       return;
     }
     gambarCek();
@@ -1329,12 +1330,76 @@ function gambarKurang() {
 // Per STA: 3 kotak (0/50/100%, L/CL/R untuk FE, 1/2/3 untuk TT) dengan gambar kecil dari Drive.
 // Aturan sama dengan Cek kurang & makro Excel (STA terdekat, foto salinan dari item lain).
 var MODE_CEK = 'daftar';
-function gambarCek() { if (MODE_CEK === 'album') gambarAlbum(); else gambarKurang(); }
+function gambarCek() { if (MODE_CEK === 'album') gambarAlbum(); else if (MODE_CEK === 'js') gambarJS(); else gambarKurang(); }
 function aturModeCek(m) {
-  MODE_CEK = m;
-  $('mDaftar').classList.toggle('aktif', m === 'daftar'); $('mAlbum').classList.toggle('aktif', m === 'album');
-  $('daftarKurang').classList.toggle('sembunyi', m === 'album'); $('albumWrap').classList.toggle('sembunyi', m !== 'album');
+  MODE_CEK = m; var alb = m === 'album' || m === 'js';
+  $('mDaftar').classList.toggle('aktif', m === 'daftar'); $('mAlbum').classList.toggle('aktif', m === 'album'); $('mJS').classList.toggle('aktif', m === 'js');
+  $('daftarKurang').classList.toggle('sembunyi', alb); $('albumWrap').classList.toggle('sembunyi', !alb);
+  $('albSembunyiLb').classList.toggle('sembunyi', m === 'js'); $('jsJenisBox').classList.toggle('sembunyi', m !== 'js');
   gambarCek();
+}
+$('mJS').onclick = function () {
+  aturModeCek('js');
+  if (!STATUS || !STATUS.sub) $('btnMuatStatus').onclick();       // album Join Survey butuh daftar subfolder dari Drive
+};
+$('jsJenis').onchange = function () { gambarJS(); };
+// ---- album Join Survey / Tahapan: semua foto per STA, diurutkan nomornya ----
+function gambarJS() {
+  semuaRec(function (list) {
+    CACHE_REC = list;
+    var it = itemDari($('kItem').value), sisi = $('kSisi').value, j = it[2], box = $('albumBox'), jenisJS = $('jsJenis').value;
+    box.innerHTML = ''; $('ringkasKurang').textContent = '';
+    $('waktuStatus').textContent = STATUS ? 'Data Drive per ' + new Date(STATUS.waktu).toLocaleString('id-ID') : 'Belum pernah diperbarui (perlu sinyal).';
+    if (j !== 'LR' && j !== 'SPOT') { $('albInfo').textContent = 'Item ini tidak punya foto ' + jenisJS + '.'; return; }
+    var folder = j === 'LR' ? it[1] + ' ' + sisi : it[1], kode = kodeItem(it), foto = [];
+    // dari Drive
+    if (STATUS && STATUS.sub) Object.keys(STATUS.sub).forEach(function (k) {
+      if (k.split(' ')[0] !== kode) return;
+      var ks = k.match(/ (L|CL|R)$/); if (j === 'LR' && ks && ks[1] !== sisi) return;
+      ((STATUS.sub[k] || {})[jenisJS] || []).forEach(function (x) { foto.push({ nama: x[0], id: x[1] }); });
+    });
+    // dari HP (belum terkirim)
+    list.forEach(function (r) {
+      if (r.folder !== folder || r.status === 'ok' || r.status === 'cek' || r.status === 'rusak') return;
+      var kd = r.meta && r.meta.kondisi;
+      if (jenisJS === 'Join Survey' ? kd !== 'Join Survey' : !/^Tahapan/.test(kd || '')) return;
+      foto.push({ nama: r.nama, hp: r });
+    });
+    // kelompokkan per STA
+    var grup = {};
+    foto.forEach(function (x) {
+      var m = String(x.nama).match(/(\d{2}\+\d{3})/); var sta = m ? m[1] : 'Lainnya';
+      var n = String(x.nama).match(/ (\d+)$/); x.no = n ? +n[1] : 9999;
+      (grup[sta] = grup[sta] || []).push(x);
+    });
+    var urut = Object.keys(grup).sort(function (a, b) { var ma = staKeMeter(a), mb = staKeMeter(b); return (ma === null ? 1e9 : ma) - (mb === null ? 1e9 : mb); });
+    var segAkhir = '';
+    urut.forEach(function (sta) {
+      var daf = grup[sta].sort(function (a, b) { return a.no - b.no || (a.hp ? 1 : 0) - (b.hp ? 1 : 0); });
+      var sg = segmenDari(sta);
+      if (sg && sg !== segAkhir) { segAkhir = sg; var hs = document.createElement('div'); hs.className = 'alb-seg'; hs.textContent = sg; box.appendChild(hs); }
+      var w = document.createElement('div'); w.className = 'alb-sta';
+      w.innerHTML = '<div class="alb-h"><span>STA ' + sta + (j === 'LR' ? ' (' + sisi + ')' : '') + '</span><span>' + daf.length + ' foto</span></div>';
+      var g = document.createElement('div'); g.className = 'alb-g';
+      daf.forEach(function (x) {
+        var c = document.createElement('div'); c.className = 'alb-c';
+        var lbTeks = jenisJS === 'Tahapan' ? String(x.nama).replace(/^\d{2}\+\d{3}\s*(L|CL|R)?\s*/, '') : (x.no < 9999 ? 'JS ' + x.no : 'JS');
+        c.innerHTML = '<span class="lb"></span><span class="ph">\u23F3</span>' + (x.hp ? '<span class="tg hp">di HP</span>' : '');
+        c.querySelector('.lb').textContent = lbTeks;
+        if (x.hp) pasangGambar(c, x.hp.thumb || '');
+        else if (x.id) { c.dataset.id = x.id; mintaThumb(x.id, c); }
+        else c.querySelector('.ph').textContent = '\u2713 ada';
+        var judul = 'STA ' + sta + (j === 'LR' ? ' (' + sisi + ')' : '') + ' \u00B7 ' + x.nama;
+        c.onclick = function () { lihatFoto(x, judul); };
+        g.appendChild(c);
+      });
+      w.appendChild(g); box.appendChild(w);
+    });
+    if (STATUS && !STATUS.sub) $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Script di Drive belum versi v19, jadi foto ' + jenisJS + ' di Drive belum bisa ditampilkan (yang tampil hanya yang masih di HP).</b>';
+    else if (!STATUS) $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Data Drive belum dimuat. Pastikan ada sinyal lalu tekan "Perbarui dari Drive".</b>';
+    else $('albInfo').textContent = foto.length ? urut.length + ' STA \u00B7 ' + foto.length + ' foto ' + jenisJS + '. Ketuk foto untuk melihat besar.' : 'Belum ada foto ' + jenisJS + ' untuk pekerjaan & sisi ini.';
+    prosesThumb();
+  });
 }
 $('mDaftar').onclick = function () { aturModeCek('daftar'); };
 $('mAlbum').onclick = function () {
