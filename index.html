@@ -1356,7 +1356,12 @@ function gambarJS() {
     if (STATUS && STATUS.sub) Object.keys(STATUS.sub).forEach(function (k) {
       if (k.split(' ')[0] !== kode) return;
       var ks = k.match(/ (L|CL|R)$/); if (j === 'LR' && ks && ks[1] !== sisi) return;
-      ((STATUS.sub[k] || {})[jenisJS] || []).forEach(function (x) { foto.push({ nama: x[0], id: x[1] }); });
+      ((STATUS.sub[k] || {})[jenisJS] || []).forEach(function (x) {
+        // folder di Drive berisi sisi L & R sekaligus: pilih sesuai sisi dari nama file ("23+850 R JS 1")
+        var sm = String(x[0]).match(/^\s*\d{1,3}\s*\+\s*\d{3}\s+(L|CL|R)\b/i);
+        if (j === 'LR' && sm && sm[1].toUpperCase() !== sisi) return;
+        foto.push({ nama: x[0], id: x[1] });
+      });
     });
     // dari HP (belum terkirim)
     list.forEach(function (r) {
