@@ -104,6 +104,12 @@
   .chip { display:inline-block; min-width:40px; text-align:center; padding:3px 6px; border-radius:6px; font-size:12px; font-weight:800; margin-left:3px; }
   .c-ada { background:#dcfce7; color:#166534; } .c-hp { background:#fef3c7; color:#92400e; } .c-salin { background:#e0f2fe; color:#075985; } .c-blm { background:#fee2e2; color:#991b1b; }
   .ket { font-size:12px; color:var(--abu); }
+  .krow { display:block !important; }
+  .krow .kh { display:flex; justify-content:space-between; align-items:center; }
+  .krow .ks { display:flex; justify-content:flex-end; align-items:center; gap:2px; margin-top:4px; cursor:pointer; }
+  .krow .ks b { font-size:11px; color:var(--abu); margin-right:4px; }
+  .krow .pw { display:block; margin-top:4px; font-size:12px; font-weight:700; border-radius:6px; padding:3px 6px; }
+  .pw.merah { background:#fee2e2; color:#991b1b; } .pw.oranye { background:#fef3c7; color:#92400e; }
   .sembunyi { display:none !important; }
   .bar { font-size:13px; font-weight:700; border-radius:9px; padding:7px 10px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; }
   #gpsBar { background:#16211f; color:#9ca3af; border:1px solid #2c3d3b; }
@@ -215,7 +221,7 @@
   <div class="isi">
     <div class="kartu">
       <label class="j" style="margin-top:0">Pekerjaan</label><select id="kItem"></select>
-      <label class="j">Sisi</label><select id="kSisi"><option>L</option><option>CL</option><option>R</option></select>
+      <label class="j">Sisi</label><select id="kSisi"><option value="GAB">L &amp; R digabung</option><option>L</option><option>CL</option><option>R</option></select>
       <div style="height:10px"></div>
       <button class="tombol" id="btnMuatStatus">&#8635; Perbarui dari Drive</button>
       <div class="ket" id="waktuStatus" style="margin-top:6px"></div>
@@ -227,6 +233,7 @@
       </div>
       <div class="mode2"><button id="mDaftar" class="aktif">&#9776; Daftar</button><button id="mAlbum">&#128444; Album</button><button id="mJS">&#128207; Join Survey</button></div>
       <div id="ringkasKurang" class="ket" style="margin-bottom:6px"></div>
+      <label class="cek" style="font-size:13px" id="hanyaPerLb"><input type="checkbox" id="hanyaPer"> Tampilkan hanya STA yang kurang / ada peringatan</label>
       <div class="daftar" id="daftarKurang"></div>
       <div id="albumWrap" class="sembunyi">
         <label class="cek" style="font-size:13px" id="albSembunyiLb"><input type="checkbox" id="albSembunyi" checked> Sembunyikan STA yang belum ada foto sama sekali</label>
@@ -333,7 +340,7 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v19 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu ket">Kamera Way Tuba v19.1 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -1289,42 +1296,80 @@ function statusSel(it, sisi, sta, idx) {
   return st;
 }
 function namaFolderLR(kode, sisi) { for (var i = 0; i < ITEMS.length; i++) if (kodeItem(ITEMS[i]) === kode) return ITEMS[i][1] + ' ' + sisi; return ''; }
+// sisi yang dipakai untuk pilihan "L & R digabung" (Marka juga punya CL)
+function sisiGabung(it) { return /marka/i.test(it[1]) ? ['L', 'CL', 'R'] : ['L', 'R']; }
+function sisiDipilih(it) {
+  var s = $('kSisi').value;
+  if (it[2] !== 'LR') return [s === 'GAB' ? 'L' : s];
+  return s === 'GAB' ? sisiGabung(it) : [s];
+}
+// peringatan urutan foto progres: 50% kosong tapi 100% ada / 50% ada tapi 100% belum
+function cekUrutan(st) {
+  var ada = function (x) { return !!x; };
+  if (!ada(st[1]) && ada(st[2])) return ['merah', '\u26A0 Foto 50% tidak ada, padahal 100% sudah ada'];
+  if (ada(st[1]) && !ada(st[2])) return ['oranye', '\u26A0 Foto 50% sudah ada, 100% belum'];
+  return null;
+}
 function gambarKurang() {
   semuaRec(function (list) {
     CACHE_REC = list;
     var it = null; ITEMS.forEach(function (x) { if (x[0] === $('kItem').value) it = x; });
-    var sisi = $('kSisi').value, j = it[2], box = $('daftarKurang'); box.innerHTML = '';
+    var j = it[2], box = $('daftarKurang'); box.innerHTML = '';
     $('waktuStatus').textContent = STATUS ? 'Data Drive per ' + new Date(STATUS.waktu).toLocaleString('id-ID') : 'Belum pernah diperbarui (perlu sinyal).';
+    $('hanyaPerLb').classList.toggle('sembunyi', j === 'PENDUKUNG' || j === 'SPOT');
     if (j === 'PENDUKUNG' || j === 'SPOT') { box.innerHTML = '<div class="ket">Item ini per kegiatan / per spot, tidak dicek per STA.</div>'; $('ringkasKurang').textContent = ''; return; }
-    var kol = j === 'FE' ? [['L', 'L'], ['CL', 'CL'], ['R', 'R']] : j === 'TT' ? [['1', '1'], ['2', '2'], ['3', '3']] : [['0%', '0%'], ['50%', '50%'], ['100%', '100%']];
-    var folder = j === 'LR' ? it[1] + ' ' + sisi : it[1], kode = kodeItem(it), nLengkap = 0, nKurang = 0;
-    var perSeg = {}, segAkhir = '';
+    var kol = kolomItem(j), sides = sisiDipilih(it), progres = (j === 'LR');
+    var hanya = $('hanyaPer').checked, nLengkap = 0, nKurang = 0, nMerah = 0, nOranye = 0, perSeg = {}, segAkhir = '';
     staGrid().forEach(function (sta) {
       var sg = segmenDari(sta);
+      perSeg[sg] = perSeg[sg] || [0, 0];
+      var baris = sides.map(function (sd) {
+        var st = kol.map(function (k, idx) { return statusSel(it, sd, sta, idx); });
+        return { sisi: sd, st: st, lengkap: st.every(function (x) { return x; }), per: progres ? cekUrutan(st) : null };
+      });
+      var lengkap = baris.every(function (b) { return b.lengkap; });
+      var adaPer = baris.some(function (b) { return b.per; });
+      if (lengkap) nLengkap++; else nKurang++;
+      baris.forEach(function (b) { if (b.per) { if (b.per[0] === 'merah') nMerah++; else nOranye++; } });
+      perSeg[sg][0]++; if (lengkap) perSeg[sg][1]++;
+      if (hanya && lengkap && !adaPer) return;
       if (sg !== segAkhir) {
-        segAkhir = sg; perSeg[sg] = perSeg[sg] || [0, 0];
+        segAkhir = sg;
         var hd = document.createElement('div'); hd.style.cssText = 'background:#E3F1EF;color:#1F5F5B;font-weight:800;padding:6px 8px;border-radius:6px;margin-top:6px';
         hd.textContent = sg; hd.id = 'seg-' + sg.slice(-1); box.appendChild(hd);
       }
-      var sel = kol.map(function (k, idx) { return [k[1], statusSel(it, sisi, sta, idx)]; });
-      var lengkap = sel.every(function (s) { return s[1]; });
-      if (lengkap) nLengkap++; else nKurang++;
-      perSeg[sg][0]++; if (lengkap) perSeg[sg][1]++;
-      var d = document.createElement('div');
-      d.innerHTML = '<span><b>' + sta + '</b></span><span>' + sel.map(function (s) {
-        var c = s[1] === 'ada' ? 'c-ada' : s[1] === 'salin' ? 'c-salin' : s[1] === 'HP' ? 'c-hp' : 'c-blm';
-        return '<span class="chip ' + c + '">' + s[0] + '</span>';
-      }).join('') + '</span>';
-      d.onclick = function () { pilih.item = it[0]; pilih.sta = sta; if (j !== 'TT') pilih.sisi = j === 'FE' ? 'L' : sisi; aturPanel(); tampil('lyrKamera'); toast('Siap foto ' + sta); };
+      var d = document.createElement('div'); d.className = 'krow';
+      var html = '<span class="kh"><b>' + sta + '</b>' + (lengkap ? '<span class="chip c-ada">lengkap</span>' : '') + '</span>';
+      baris.forEach(function (b, bi) {
+        html += '<span class="ks" data-i="' + bi + '">' + (j === 'LR' ? '<b>' + b.sisi + '</b>' : '') + b.st.map(function (x, idx) {
+          var c = x === 'ada' ? 'c-ada' : x === 'salin' ? 'c-salin' : x === 'HP' ? 'c-hp' : 'c-blm';
+          return '<span class="chip ' + c + '">' + kol[idx] + '</span>';
+        }).join('') + '</span>';
+        if (b.per) html += '<span class="pw ' + b.per[0] + '">' + (sides.length > 1 ? 'Sisi ' + b.sisi + ': ' : '') + b.per[1] + '</span>';
+      });
+      d.innerHTML = html;
+      Array.prototype.forEach.call(d.querySelectorAll('.ks'), function (el) {
+        el.onclick = function (ev) {
+          ev.stopPropagation();
+          var b = baris[+el.getAttribute('data-i')];
+          pilih.item = it[0]; pilih.sta = sta; if (j !== 'TT') pilih.sisi = j === 'FE' ? 'L' : b.sisi;
+          aturPanel(); tampil('lyrKamera'); toast('Siap foto ' + sta + (j === 'LR' ? ' ' + b.sisi : ''));
+        };
+      });
       box.appendChild(d);
     });
-    $('ringkasKurang').innerHTML = '<b>' + nLengkap + '</b> STA lengkap, <b style="color:#991b1b">' + nKurang + '</b> STA masih kurang. Ketuk STA untuk langsung memotret.<br>' +
+    var per = '';
+    if (nMerah) per += '<br><span class="pw merah" style="display:inline-block;margin-top:4px">\u26A0 ' + nMerah + ' titik: foto 50% tidak ada tapi 100% ada</span>';
+    if (nOranye) per += '<br><span class="pw oranye" style="display:inline-block;margin-top:4px">\u26A0 ' + nOranye + ' titik: foto 50% ada tapi 100% belum</span>';
+    $('ringkasKurang').innerHTML = '<b>' + nLengkap + '</b> STA lengkap, <b style="color:#991b1b">' + nKurang + '</b> STA masih kurang' +
+      (sides.length > 1 ? ' (sisi ' + sides.join(' & ') + ' digabung)' : '') + '. Ketuk baris sisi untuk langsung memotret.' + per + '<br>' +
       Object.keys(perSeg).map(function (sg) {
         var v = perSeg[sg], kls = v[1] === v[0] ? 'c-ada' : (v[1] ? 'c-hp' : 'c-blm');
-        return '<span class="chip ' + kls + '" style="margin:4px 4px 0 0;cursor:pointer" onclick="document.getElementById(\'seg-' + sg.slice(-1) + '\').scrollIntoView({behavior:\'smooth\'})">' + sg + ': ' + v[1] + '/' + v[0] + '</span>';
+        return '<span class="chip ' + kls + '" style="margin:4px 4px 0 0;cursor:pointer" onclick="var e=document.getElementById(\'seg-' + sg.slice(-1) + '\'); if (e) e.scrollIntoView({behavior:\'smooth\'})">' + sg + ': ' + v[1] + '/' + v[0] + '</span>';
       }).join('');
   });
 }
+$('hanyaPer').onchange = function () { gambarKurang(); };
 
 // ======================= ALBUM (foto tersusun seperti Excel) =======================
 // Per STA: 3 kotak (0/50/100%, L/CL/R untuk FE, 1/2/3 untuk TT) dengan gambar kecil dari Drive.
@@ -1355,17 +1400,18 @@ function gambarJS() {
     // dari Drive
     if (STATUS && STATUS.sub) Object.keys(STATUS.sub).forEach(function (k) {
       if (k.split(' ')[0] !== kode) return;
-      var ks = k.match(/ (L|CL|R)$/); if (j === 'LR' && ks && ks[1] !== sisi) return;
+      var ks = k.match(/ (L|CL|R)$/); if (j === 'LR' && sisi !== 'GAB' && ks && ks[1] !== sisi) return;
       ((STATUS.sub[k] || {})[jenisJS] || []).forEach(function (x) {
         // folder di Drive berisi sisi L & R sekaligus: pilih sesuai sisi dari nama file ("23+850 R JS 1")
         var sm = String(x[0]).match(/^\s*\d{1,3}\s*\+\s*\d{3}\s+(L|CL|R)\b/i);
-        if (j === 'LR' && sm && sm[1].toUpperCase() !== sisi) return;
+        if (j === 'LR' && sisi !== 'GAB' && sm && sm[1].toUpperCase() !== sisi) return;
         foto.push({ nama: x[0], id: x[1] });
       });
     });
     // dari HP (belum terkirim)
     list.forEach(function (r) {
-      if (r.folder !== folder || r.status === 'ok' || r.status === 'cek' || r.status === 'rusak') return;
+      var okFolder = sisi === 'GAB' && j === 'LR' ? sisiGabung(it).some(function (sd) { return r.folder === it[1] + ' ' + sd; }) : r.folder === folder;
+      if (!okFolder || r.status === 'ok' || r.status === 'cek' || r.status === 'rusak') return;
       var kd = r.meta && r.meta.kondisi;
       if (jenisJS === 'Join Survey' ? kd !== 'Join Survey' : !/^Tahapan/.test(kd || '')) return;
       foto.push({ nama: r.nama, hp: r });
@@ -1373,18 +1419,23 @@ function gambarJS() {
     // kelompokkan per STA
     var grup = {};
     foto.forEach(function (x) {
-      var m = String(x.nama).match(/(\d{2}\+\d{3})/); var sta = m ? m[1] : 'Lainnya';
+      var m = String(x.nama).match(/(\d{2}\+\d{3})(?:\s+(L|CL|R)\b)?/i); var sta = m ? m[1] : 'Lainnya';
+      if (m && sisi === 'GAB' && j === 'LR') sta += ' ' + (m[2] ? m[2].toUpperCase() : '');
       var n = String(x.nama).match(/ (\d+)$/); x.no = n ? +n[1] : 9999;
       (grup[sta] = grup[sta] || []).push(x);
     });
-    var urut = Object.keys(grup).sort(function (a, b) { var ma = staKeMeter(a), mb = staKeMeter(b); return (ma === null ? 1e9 : ma) - (mb === null ? 1e9 : mb); });
+    var urut = Object.keys(grup).sort(function (a, b) {
+      var ma = staKeMeter(a.split(' ')[0]), mb = staKeMeter(b.split(' ')[0]);
+      return ((ma === null ? 1e9 : ma) - (mb === null ? 1e9 : mb)) || (a < b ? -1 : a > b ? 1 : 0);
+    });
     var segAkhir = '';
     urut.forEach(function (sta) {
       var daf = grup[sta].sort(function (a, b) { return a.no - b.no || (a.hp ? 1 : 0) - (b.hp ? 1 : 0); });
-      var sg = segmenDari(sta);
+      var sg = segmenDari(sta.split(' ')[0]);
       if (sg && sg !== segAkhir) { segAkhir = sg; var hs = document.createElement('div'); hs.className = 'alb-seg'; hs.textContent = sg; box.appendChild(hs); }
       var w = document.createElement('div'); w.className = 'alb-sta';
-      w.innerHTML = '<div class="alb-h"><span>STA ' + sta + (j === 'LR' ? ' (' + sisi + ')' : '') + '</span><span>' + daf.length + ' foto</span></div>';
+      var labelSisi = j === 'LR' ? (sisi === 'GAB' ? (sta.split(' ')[1] ? ' (' + sta.split(' ')[1] + ')' : '') : ' (' + sisi + ')') : '';
+      w.innerHTML = '<div class="alb-h"><span>STA ' + sta.split(' ')[0] + labelSisi + '</span><span>' + daf.length + ' foto</span></div>';
       var g = document.createElement('div'); g.className = 'alb-g';
       daf.forEach(function (x) {
         var c = document.createElement('div'); c.className = 'alb-c';
@@ -1394,7 +1445,7 @@ function gambarJS() {
         if (x.hp) pasangGambar(c, x.hp.thumb || '');
         else if (x.id) { c.dataset.id = x.id; mintaThumb(x.id, c); }
         else c.querySelector('.ph').textContent = '\u2713 ada';
-        var judul = 'STA ' + sta + (j === 'LR' ? ' (' + sisi + ')' : '') + ' \u00B7 ' + x.nama;
+        var judul = 'STA ' + sta.split(' ')[0] + labelSisi + ' \u00B7 ' + x.nama;
         c.onclick = function () { lihatFoto(x, judul); };
         g.appendChild(c);
       });
@@ -1456,7 +1507,8 @@ function gambarAlbum() {
     $('ringkasKurang').textContent = '';
     if (j === 'PENDUKUNG' || j === 'SPOT') { box.innerHTML = '<div class="ket">Item ini per kegiatan / per spot, tidak disusun per STA.</div>'; $('albInfo').textContent = ''; return; }
     var kol = kolomItem(j), sembunyi = $('albSembunyi').checked, segAkhir = '', nSta = 0, nFoto = 0, nKotak = 0;
-    staGrid().forEach(function (sta) {
+    var sides = sisiDipilih(it);
+    staGrid().forEach(function (sta) { sides.forEach(function (sisi) {
       var sel = kol.map(function (k, idx) { return fotoSel(it, sisi, sta, idx); });
       var isi = sel.filter(function (x) { return x; }).length;
       if (sembunyi && !isi) return;
@@ -1484,7 +1536,7 @@ function gambarAlbum() {
         g.appendChild(c);
       });
       w.appendChild(g); box.appendChild(w);
-    });
+    }); });
     if (!STATUS) {
       $('albInfo').innerHTML = '<b style="color:#b91c1c">\u26A0 Data foto dari Drive belum dimuat di HP ini, jadi semua terlihat "belum ada". Pastikan ada sinyal lalu tekan "Perbarui dari Drive".</b>';
       prosesThumb(); return;
@@ -1978,7 +2030,7 @@ gpsMulai(); perbaruiTarget(false, true);
 
 // ======================= NAVIGASI & SETELAN =======================
 $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
-$('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = pilih.sisi; tampil('lyrKurang'); gambarCek(); };
+$('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = 'GAB'; tampil('lyrKurang'); gambarCek(); };
 $('btnSetelan').onclick = function () {
   $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
   $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false; $('sTajam').checked = SET.tajam !== false; $('sMutu').value = SET.mutu || 'tinggi'; $('sHemat').checked = SET.hemat !== false;
