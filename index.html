@@ -340,7 +340,15 @@
       <div style="height:6px"></div>
       <button class="tombol dua" id="btnPatok">&#128205; Patok STA (kalibrasi GPS)</button>
     </div>
-    <div class="kartu ket">Kamera Way Tuba v19.1 &middot; foto disimpan di HP sampai terkirim.</div>
+    <div class="kartu">
+      <h4>Panjang Segmen 3</h4>
+      <label class="j">Akhir Segmen 3 (awal tetap 23+640)</label>
+      <input type="text" id="sAkhir3" inputmode="decimal" placeholder="24+300" autocapitalize="off">
+      <div style="height:8px"></div>
+      <button class="tombol dua" id="btnAkhir3">Simpan panjang segmen</button>
+      <div class="ket" id="ketAkhir3" style="margin-top:6px"></div>
+    </div>
+    <div class="kartu ket">Kamera Way Tuba v20 &middot; foto disimpan di HP sampai terkirim.</div>
   </div>
 </section>
 
@@ -358,7 +366,31 @@
 var PROYEK = 'Preservasi Jalan Bumiharjo - Sp. Way Tuba';
 var URL_BAWAAN = 'https://script.google.com/macros/s/AKfycbzq73XHK7O-CYakcEjyu2GaNjFWDHe5wd0MK-ZxqCS3TXVcjq_3RyFh5G04GTu6_HMFzA/exec';
 var CFG = {"items":[["0% Field Engineering (kondisi awal)","0% Field Engineering","FE"],["2.1.(1) Galian Selokan","2.1.(1) Galian Selokan","LR"],["2.3.(14a) Box Culvert 100x100","2.3.(14a) Box Culvert 100x100","LR"],["2.3.(23a) U-Ditch DS 3","2.3.(23a) U-Ditch DS 3","LR"],["3.1.(1) Galian Biasa","3.1.(1) Galian Biasa","LR"],["3.1.(11) Galian Perkerasan Berbutir","3.1.(11) Galian Perk Berbutir","LR"],["3.3.(1a) Penyiapan Badan Jalan","3.3.(1a) Penyiapan Bdn Jalan","LR"],["5.1.(1a) LPA Kelas A (Base A)","5.1.(1a) LPA Kelas A","LR"],["5.3.(1a2) Rigid Pavement","5.3.(1a2) Rigid Pavement","LR"],["5.3.(5) Lean Concrete","5.3.(5) Lean Concrete","LR"],["7.1.(7a) Beton fc20","7.1.(7a) Beton fc20","LR"],["7.3.(1) Baja Tulangan","7.3.(1) Baja Tulangan","LR"],["7.9.(1) Pasangan Batu","7.9.(1) Pasangan Batu","LR"],["9.2.(1c) Marka Termoplastik","9.2.(1c) Marka Termoplastik","LR"],["9.2.(22j) Kereb","9.2.(22j) Kereb","LR"],["9.2.(11a) Patok LL Beton","9.2.(11a) Patok LL Beton","LR"],["9.4.(2a2) PJU Tenaga Surya","9.4.(2a2) PJU Tenaga Surya","LR"],["10.1.(11b) Perbaikan AC-BC (spot)","10.1.(11b) Perbaikan AC-BC","SPOT"],["TT1 Tanah Dasar sblm LPA","TT1 Tanah Dasar","TT"],["TT2 LPA sblm Lean Concrete","TT2 LPA sblm Lean Concrete","TT"],["TT3 Dowel & Tie Bar sblm Cor","TT3 Dowel & Tie Bar sblm Cor","TT"],["TT4 Galian sblm U-Ditch","TT4 Galian sblm U-Ditch","TT"],["Pendukung: Mobilisasi & Alat","1.2 Mobilisasi & Alat","PENDUKUNG"],["Pendukung: SMKK / K3","1.22 SMKK","PENDUKUNG"],["Pendukung: Pengujian Mutu","Pengujian Mutu","PENDUKUNG"],["Pendukung: Material","Material","PENDUKUNG"],["Pendukung: Rapat & Kejadian","Rapat & Kejadian","PENDUKUNG"]],"sta":["21+490","21+500","21+525","21+550","21+575","21+600","21+625","21+650","21+675","21+700","21+725","21+750","21+775","21+800","21+825","21+850","21+875","21+900","21+925","21+950","21+975","22+000","22+025","22+050","22+075","22+100","22+125","22+150","22+175","22+200","22+225","22+250","22+275","22+300","22+325","22+350","22+375","22+400","22+425","22+450","22+475","22+500","22+525","22+550","22+575","22+600","22+625","22+650","22+675","22+700","22+725","22+750","22+775","22+800","22+825","22+850","22+875","22+900","22+925","22+950","22+975","23+000","23+025","23+050","23+075","23+100","23+125","23+150","23+380","23+400","23+425","23+450","23+475","23+500","23+515","23+640","23+650","23+675","23+700","23+725","23+750","23+775","23+800","23+825","23+850","23+875","23+900"]};
-var ITEMS = CFG.items, STA = CFG.sta;
+var ITEMS = CFG.items;
+// ===== SEGMEN & DAFTAR STA (v20) =====
+// Segmen 3: DED 23+640 - 23+700, rencana ditambah 600 m -> akhir 24+300 (bisa diubah di Setelan).
+var SEG3_AWAL = 23640, SEG3_DEFAULT = 23700 + 600, STA_MIN = 21000;
+function akhirSeg3() { var m = +SET.akhirSeg3; return (m >= SEG3_AWAL + 25 && m <= 26000) ? m : SEG3_DEFAULT; }
+function staMaks() { return akhirSeg3() + 300; }          // batas cek salah ketik
+function segmenProyek() {
+  // [nama, STA awal, grid 25 m mulai, STA akhir]
+  return [['Segmen 1', 21490, 21500, 23150], ['Segmen 2', 23380, 23400, 23515], ['Segmen 3', SEG3_AWAL, 23650, akhirSeg3()]];
+}
+var GRID = {}, STA = [];
+function bangunSta() {
+  var g = [];
+  segmenProyek().forEach(function (sg) {
+    g.push(sg[1]);
+    for (var m = sg[2]; m < sg[3]; m += 25) if (m > sg[1]) g.push(m);
+    if (g[g.length - 1] !== sg[3]) g.push(sg[3]);
+  });
+  GRID = {}; STA = [];
+  g.forEach(function (m) { var s = teksSta(m); if (!GRID[s]) { GRID[s] = 1; STA.push(s); } });
+  // STA ketikan (spot) yang sekarang sudah masuk grid tidak lagi dianggap STA tambahan
+  var tb = (SET.staTambah || []).filter(function (s) { return !GRID[s] && staKeMeter(s) !== null; });
+  if (tb.length !== (SET.staTambah || []).length) { SET.staTambah = tb; tulisSet(SET); }
+  tb.forEach(function (s) { if (STA.indexOf(s) < 0) STA.push(s); });
+}
 var PENDUKUNG_KET = ['Safety talk / induction', 'APD & rambu', 'Alat datang / bekerja', 'Material datang', 'Uji slump / benda uji',
                      'Uji sand cone / DCP / core', 'Rapat / MC-0 / PCM', 'Kejadian (hujan, banjir, kendala)', 'Lainnya'];
 // foto yang boleh dipenuhi dari item lain (sama dengan ATURAN_SALIN di album Excel)
@@ -438,10 +470,10 @@ function kodeItem(it) { return it[1].split(' ')[0]; }
 function segmenDari(sta) { var m = staKeMeter(sta); if (m === null) return ''; return m <= 23265 ? 'Segmen 1' : m <= 23578 ? 'Segmen 2' : 'Segmen 3'; }
 
 // ======================= PILIHAN =======================
+bangunSta();
 var pilih = { item: SET.item || ITEMS[0][0], sta: SET.sta || STA[1], sisi: SET.sisi || 'L', kondisi: SET.kondisi || '0%', ket: SET.ket || PENDUKUNG_KET[0], tahap: SET.tahap || '' };
 ITEMS.forEach(function (it) { var o = new Option(it[0], it[0]); $('item').add(o); $('kItem').add(new Option(it[0], it[0])); });
 // STA tambahan yang pernah diketik (mis. spot AC-BC 22+074) ikut disimpan
-(SET.staTambah || []).forEach(function (s) { if (STA.indexOf(s) < 0) STA.push(s); });
 function urutSta() { STA.sort(function (a, b) { return staKeMeter(a) - staKeMeter(b); }); }
 function isiDaftarSta() {
   urutSta(); $('sta').innerHTML = '';
@@ -543,7 +575,7 @@ $('sta').onchange = function () {
     var m = String(t || '').replace(/\s/g, '').match(/^(\d{2})\+?(\d{3})$/);
     if (m) {
       var s = m[1] + '+' + m[2], mm = staKeMeter(s);
-      if (mm < 21000 || mm > 24300) { alert('STA di luar proyek: ' + s); }
+      if (mm < STA_MIN || mm > staMaks()) { alert('STA di luar proyek: ' + s + '\nProyek: ' + teksSta(21490) + ' s/d ' + teksSta(akhirSeg3())); }
       else {
         if (STA.indexOf(s) < 0) { STA.push(s); SET.staTambah = (SET.staTambah || []).concat([s]); tulisSet(SET); isiDaftarSta(); }
         pilih.sta = s;
@@ -1244,7 +1276,7 @@ function isiFolder(folder) {
 }
 // STA grid (tanpa STA ketikan spot). Foto dihitung untuk STA grid TERDEKAT saja,
 // supaya 1 foto di 21+500 tidak ikut membuat 21+490 (beda 10 m) terlihat lengkap.
-function staGrid() { var t = SET.staTambah || []; return STA.filter(function (s) { return t.indexOf(s) < 0; }); }
+function staGrid() { return STA.filter(function (s) { return GRID[s]; }); }
 function terdekat(m) {
   var best = null, d = 1e9;
   staGrid().forEach(function (s) { var x = Math.abs(staKeMeter(s) - m); if (x < d) { d = x; best = staKeMeter(s); } });
@@ -2032,13 +2064,29 @@ gpsMulai(); perbaruiTarget(false, true);
 $('btnAntri').onclick = function () { muatAntri(); tampil('lyrAntri'); };
 $('btnKurang').onclick = function () { $('kItem').value = pilih.item; $('kSisi').value = 'GAB'; tampil('lyrKurang'); gambarCek(); };
 $('btnSetelan').onclick = function () {
-  $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || '';
+  $('sUrl').value = SET.url || ''; $('sKode').value = SET.kode || ''; $('sAkhir3').value = teksSta(akhirSeg3()); ketSeg3();
   $('sGaleri').checked = !!SET.galeri; $('sOtomatis').checked = !!SET.otomatis; $('sMaju').checked = !!SET.maju; $('sBalik').checked = !!SET.balik; $('sTinjau').checked = SET.tinjau !== false; $('sTajam').checked = SET.tajam !== false; $('sMutu').value = SET.mutu || 'tinggi'; $('sHemat').checked = SET.hemat !== false;
   tampil('lyrSetelan');
 };
 ['sGaleri', 'sOtomatis', 'sMaju', 'sBalik', 'sTinjau'].forEach(function (id) {
   $(id).onchange = function () { SET.galeri = $('sGaleri').checked; SET.otomatis = $('sOtomatis').checked; SET.maju = $('sMaju').checked; SET.balik = $('sBalik').checked; SET.tinjau = $('sTinjau').checked; tulisSet(SET); };
 });
+function ketSeg3() {
+  var a = akhirSeg3();
+  $('ketAkhir3').textContent = 'Segmen 3: ' + teksSta(SEG3_AWAL) + ' s/d ' + teksSta(a) + ' (' + (a - SEG3_AWAL) + ' m). Daftar STA: ' + staGrid().length + ' titik.';
+}
+$('btnAkhir3').onclick = function () {
+  var t = String($('sAkhir3').value || '').replace(/[\s.,]/g, ''), m = t.match(/^(\d{2})\+?(\d{3})$/);
+  if (!m) { alert('Format STA salah. Contoh: 24+300'); return; }
+  var mm = +m[1] * 1000 + +m[2];
+  if (mm < SEG3_AWAL + 25 || mm > 26000) { alert('Akhir Segmen 3 harus antara ' + teksSta(SEG3_AWAL + 25) + ' dan 26+000.'); return; }
+  if (mm < akhirSeg3() && !confirm('Segmen 3 diperpendek ke ' + teksSta(mm) + '. STA sesudahnya hilang dari daftar (foto yang sudah ada TIDAK terhapus). Lanjut?')) return;
+  SET.akhirSeg3 = mm; tulisSet(SET);
+  bangunSta(); isiDaftarSta();
+  if (STA.indexOf(pilih.sta) < 0) { var d = staGridTerdekat(staKeMeter(pilih.sta) || 21500); if (d) pilih.sta = d; }
+  $('sta').value = pilih.sta; segarkan(); $('sAkhir3').value = teksSta(mm); ketSeg3();
+  toast('Segmen 3 sekarang sampai ' + teksSta(mm));
+};
 $('sTajam').onchange = function () { SET.tajam = this.checked; tulisSet(SET); };
 $('sHemat').onchange = function () { SET.hemat = this.checked; tulisSet(SET); aktivitas = Date.now(); };
 $('sMutu').onchange = function () { SET.mutu = this.value; tulisSet(SET); matikanKamera(); };   // resolusi tampilan menyesuaikan saat kamera dibuka lagi
